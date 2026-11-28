@@ -165,7 +165,7 @@
         </div>
     </footer>
     <script type="module">
-        import { supabase, api, esc, euro, data, quando, durata, ticketPercento, ticketDi, percentoTesto, htmlCampiPaziente, leggiPaziente, erroriPaziente, messaggio, slotLiberi, selettoreSlot, seguiCambioUtente } from './app.js?v=6';
+        import { supabase, api, esc, euro, data, quando, durata, ticketImporto, ticketDi, htmlCampiPaziente, leggiPaziente, erroriPaziente, messaggio, slotLiberi, selettoreSlot, seguiCambioUtente } from './app.js?v=7';
         seguiCambioUtente();
 
         const params = new URLSearchParams(location.search);
@@ -177,7 +177,7 @@
         } catch (_) { /* arrivo diretto */ }
         const $ = (id) => document.getElementById(id);
         let hubs = [], hubScelto = null, hubFisso = false, luogoPaziente = null;
-        let medico, prestazioni = [], percento = 10, paziente = null, prestazioneId = null, slotScelto = null, richiesta = null;
+        let medico, prestazioni = [], importoTicket = 1000, paziente = null, prestazioneId = null, slotScelto = null, richiesta = null;
         const torna = `prenota.html?medico=${medicoId}`;
 
         function testata(staff) {
@@ -187,7 +187,7 @@
                    <a href="registrati.html" class="px-3.5 py-2 bg-skybrand-500 hover:bg-skybrand-600 text-white font-semibold rounded-xl transition">Registrati</a>`;
         }
 
-        const ticket = (p) => ticketDi(p?.prezzo_visita_cents, percento);
+        const ticket = (p) => ticketDi(p?.prezzo_visita_cents, importoTicket);
         const infoPrestazione = (p) => [
             `Durata ${durata(p.durata_minuti || 30)}`,
             p.prezzo_visita_cents != null ? `tariffa della visita ${euro(p.prezzo_visita_cents)}` : '',
@@ -210,10 +210,10 @@
             const [{ data: m }, { data: pr }, q] = await Promise.all([
                 supabase.from('medici_pubblici').select('*').eq('id', medicoId).maybeSingle(),
                 supabase.from('prestazioni_pubbliche').select('*').eq('medico_id', medicoId).order('nome'),
-                ticketPercento(),
+                ticketImporto(),
             ]);
             if (!m || !pr || !pr.length) return nonTrovato();
-            medico = m; prestazioni = pr; percento = q;
+            medico = m; prestazioni = pr; importoTicket = q;
             const prestazionePreferita = params.get('prestazione') || '';
             $('medico-nome').textContent = `${m?.genere === 'F' ? 'Dott.ssa' : m?.genere === 'A' && m?.titolo ? m.titolo : 'Dott.'} ${m.nome} ${m.cognome}`;
             $('medico-info').textContent = `${m.specializzazione} · ${m.citta}`;
@@ -226,7 +226,7 @@
                 // Medico con abbonamento sospeso: prestazioni visibili, prenotazioni bloccate per tutti.
                 const tornaA = (pid) => `prenota.html?medico=${encodeURIComponent(medicoId)}${pid ? `&prestazione=${encodeURIComponent(pid)}` : ''}`;
                 const ordinate = [...pr].sort((a, b) => (/visita/i.test(b.nome) - /visita/i.test(a.nome)) || a.nome.localeCompare(b.nome, 'it'));
-                $('listino-nota').textContent = `Prezzi stabiliti dal medico, da pagare al medico. Per prenotare si aggiunge un ticket di prenotazione pari al ${percentoTesto(percento)} della tariffa, incassato dall'hub e da pagare solo dopo la conferma del medico: sostiene l'assistenza degli hub aderenti, che gestiscono prenotazioni, eventuali spostamenti di orario o giorno e altre necessità.`;
+                $('listino-nota').textContent = `Prezzi stabiliti dal medico, da pagare al medico. Per prenotare si aggiunge un ticket di prenotazione fisso di ${euro(importoTicket)}, uguale per ogni prestazione, incassato dall'hub e da pagare solo dopo la conferma del medico: sostiene l'assistenza degli hub aderenti, che gestiscono prenotazioni, eventuali spostamenti di orario o giorno e altre necessità.`;
                 $('anteprima-prestazioni').innerHTML = ordinate.map((p) => `
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 py-3">
                         <div class="min-w-0">
@@ -262,7 +262,7 @@
                 return;
             }
 
-            $('quota-info').textContent = ` (il ${percentoTesto(percento)} della tariffa della visita)`;
+            $('quota-info').textContent = ` di ${euro(importoTicket)}`;
             $('prestazioni').innerHTML = pr.map((p) => `
                 <label class="flex items-start gap-3 p-3.5 rounded-xl border border-slate-200 hover:border-skybrand-300 cursor-pointer transition">
                     <input type="radio" name="prestazione_id" value="${esc(p.id)}" class="mt-1 w-4 h-4 shrink-0">
@@ -284,7 +284,7 @@
         async function scegliPrestazione(id) {
             prestazioneId = id;
             const scelta = prestazioni.find((p) => p.id === id);
-            $('quota-info').textContent = scelta && ticket(scelta) ? ` di ${euro(ticket(scelta))}` : ` (il ${percentoTesto(percento)} della tariffa della visita)`;
+            $('quota-info').textContent = scelta && ticket(scelta) ? ` di ${euro(ticket(scelta))}` : ` di ${euro(importoTicket)}`;
             slotScelto = null;
             $('slot').innerHTML = '<p class="text-sm text-slate-500"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Carico gli orari liberi...</p>';
             try {
@@ -465,7 +465,7 @@
                 riga('Data e ora', quando(slotScelto)),
                 riga('Durata', durata(pr?.durata_minuti || 30)),
                 pr?.prezzo_visita_cents != null ? riga('Tariffa della visita', euro(pr.prezzo_visita_cents)) : '',
-                ticket(pr) ? riga('Ticket di prenotazione', `${euro(ticket(pr))} (${percentoTesto(percento)} della tariffa)`) : '',
+                ticket(pr) ? riga('Ticket di prenotazione', euro(ticket(pr))) : '',
                 hubR ? riga('Hub di riferimento', `${hubR.nome}${hubR.citta ? ` · ${hubR.citta}` : ''}`) : '',
                 riga('Paziente', `${dati.nome} ${dati.cognome}`),
                 riga('Codice fiscale', dati.codice_fiscale),

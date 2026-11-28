@@ -151,17 +151,15 @@ async function quotaCents(): Promise<number> {
   return n;
 }
 
-// Ticket di prenotazione: percentuale (impostazione ticket_percento, 10%) della tariffa della prestazione.
-// Sotto 0,50 € (minimo di Stripe) il ticket è zero e la prenotazione non richiede pagamento.
-async function ticketPercento(): Promise<number> {
-  const { data } = await db.from("impostazioni").select("valore").eq("chiave", "ticket_percento").maybeSingle();
-  const n = Number(data?.valore ?? "10");
-  return Number.isFinite(n) && n > 0 && n <= 100 ? n : 10;
+// Ticket di prenotazione: importo fisso (impostazione ticket_cents, 10 €), uguale per ogni prestazione
+// qualunque sia la tariffa del medico. L'importo è salvato nella prenotazione al momento della richiesta.
+async function ticketCents(): Promise<number> {
+  const { data } = await db.from("impostazioni").select("valore").eq("chiave", "ticket_cents").maybeSingle();
+  const n = parseInt(data?.valore ?? "1000", 10);
+  return Number.isFinite(n) && n >= 50 ? n : 1000;
 }
-async function ticketPrestazione(prestazione_id: string): Promise<number> {
-  const { data } = await db.from("prestazioni").select("prezzo_visita_cents").eq("id", prestazione_id).maybeSingle();
-  const t = Math.round(Number(data?.prezzo_visita_cents ?? 0) * (await ticketPercento()) / 100);
-  return t >= 50 ? t : 0;
+async function ticketPrestazione(_prestazione_id: string): Promise<number> {
+  return await ticketCents();
 }
 
 async function registra(utente: string | null, azione: string, prenotazione_id: string | null, dettagli: unknown = null) {
@@ -1412,10 +1410,10 @@ async function admin(req: Request) {
       return json(req, { ok: true });
     }
     case "imposta_impostazioni": {
-      if (body.ticket_percento !== undefined) {
-        const pct = Number(String(body.ticket_percento).replace(",", "."));
-        if (!Number.isFinite(pct) || pct <= 0 || pct > 100) throw new HttpError(400, "Percentuale del ticket non valida (da 0,1 a 100)");
-        await db.from("impostazioni").upsert({ chiave: "ticket_percento", valore: String(Math.round(pct * 10) / 10) });
+      if (body.ticket_euro !== undefined) {
+        const cents = Math.round(Number(String(body.ticket_euro).replace(",", ".")) * 100);
+        if (!Number.isFinite(cents) || cents < 50 || cents > 10000) throw new HttpError(400, "Importo del ticket non valido (da 0,50 € a 100 €)");
+        await db.from("impostazioni").upsert({ chiave: "ticket_cents", valore: String(cents) });
       }
       if (body.quota_cents !== undefined) {
         const cents = Math.round(Number(body.quota_cents));

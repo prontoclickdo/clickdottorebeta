@@ -41,15 +41,21 @@ export async function quotaCents() {
     return riga ? parseInt(riga.valore, 10) : null;
 }
 
-// Ticket di prenotazione: percentuale della tariffa della prestazione (sotto 0,50 € non si paga nulla)
+// Ticket di prenotazione: importo fisso in centesimi (impostazione ticket_cents, 10 €), uguale per ogni prestazione
+export async function ticketImporto() {
+    const { data: riga } = await supabase.from('impostazioni').select('valore').eq('chiave', 'ticket_cents').maybeSingle();
+    const n = parseInt(riga?.valore ?? '1000', 10);
+    return Number.isFinite(n) && n >= 50 ? n : 1000;
+}
+// la tariffa della prestazione non conta: il ticket è sempre lo stesso importo
+export function ticketDi(_prezzoCents, importoCents) {
+    return Number(importoCents) >= 50 ? Number(importoCents) : 0;
+}
+// non più usate (ticket in percentuale): restano solo per le pagine ancora in cache nel browser
 export async function ticketPercento() {
     const { data: riga } = await supabase.from('impostazioni').select('valore').eq('chiave', 'ticket_percento').maybeSingle();
     const n = Number(riga?.valore ?? 10);
     return Number.isFinite(n) && n > 0 && n <= 100 ? n : 10;
-}
-export function ticketDi(prezzoCents, percento) {
-    const t = Math.round(Number(prezzoCents || 0) * percento / 100);
-    return t >= 50 ? t : 0;
 }
 export const percentoTesto = (n) => `${String(n).replace('.', ',')}%`;
 

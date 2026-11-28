@@ -1,8 +1,8 @@
 // Click Dottore - area riservata (amministratore, operatori degli hub, medici)
 import {
-    supabase, api, esc, euro, dataOra, data, quando, durata, ticketPercento, ticketDi, percentoTesto, badgeStato,
+    supabase, api, esc, euro, dataOra, data, quando, durata, ticketImporto, ticketDi, badgeStato,
     htmlCampiPaziente, leggiPaziente, erroriPaziente, messaggio, classeCampo, slotLiberi, selettoreSlot, seguiCambioUtente,
-} from './app.js?v=6';
+} from './app.js?v=7';
 
 const $ = (id) => document.getElementById(id);
 const RUOLI = { admin: 'Amministratore', operatore: 'Hub', medico: 'Medico', medico_hub: 'Medico e hub' };
@@ -14,7 +14,7 @@ const PROVINCE = 'AG AL AN AO AP AQ AR AT AV BA BG BI BL BN BO BR BS BT BZ CA CB
 const METODI = { pos: 'POS / carta', contanti: 'contanti', bonifico: 'bonifico istantaneo', altro: 'altro', stripe: 'carta online', bollettino: 'bollettino online' };
 
 const st = {
-    io: null, scheda: null, percento: 10, stripeHub: null,
+    io: null, scheda: null, ticket: 1000, stripeHub: null,
     prenotazioni: [], filtro: 'attive', cerca: '',
     medici: [], prestazioni: [], hub: [], profili: [],
     nuova: { medicoId: null, cercaMedico: '', hubId: null, prestazioneId: null, slot: null, esito: null },
@@ -60,7 +60,7 @@ async function avvia() {
         <button type="button" data-esci class="px-3 py-2 border border-slate-300 rounded-xl text-slate-700 hover:border-skybrand-400 transition"><i class="fa-solid fa-right-from-bracket"></i><span class="hidden sm:inline ml-1.5">Esci</span></button>`;
     if (!profilo || !profilo.attivo) { $('bloccato').hidden = false; return; }
     st.io = profilo;
-    st.percento = await ticketPercento();
+    st.ticket = await ticketImporto();
     st.medicoGestito = profilo.medico_id || null;
 
     const dove = profilo.ruolo === 'admin' ? 'Click Dottore'
@@ -589,7 +589,7 @@ function disegnaEsitoNuova() {
                 <div><dt class="text-xs text-slate-500">Medico</dt><dd class="font-medium text-slate-900">${e.medico?.genere === 'F' ? 'Dott.ssa' : e.medico?.genere === 'A' && e.medico?.titolo ? e.medico.titolo : 'Dott.'} ${esc(e.medico?.nome)} ${esc(e.medico?.cognome)}</dd></div>
                 <div><dt class="text-xs text-slate-500">Prestazione</dt><dd class="font-medium text-slate-900">${esc(e.prestazione?.nome)}</dd></div>
                 <div><dt class="text-xs text-slate-500">Data e ora</dt><dd class="font-medium text-slate-900">${esc(quando(e.inizio))}</dd></div>
-                <div><dt class="text-xs text-slate-500">Ticket</dt><dd class="font-medium text-slate-900">${ticketDi(e.prestazione?.prezzo_visita_cents, st.percento) ? `${euro(ticketDi(e.prestazione?.prezzo_visita_cents, st.percento))} da incassare` : 'nessun ticket'}</dd></div>
+                <div><dt class="text-xs text-slate-500">Ticket</dt><dd class="font-medium text-slate-900">${ticketDi(e.prestazione?.prezzo_visita_cents, st.ticket) ? `${euro(ticketDi(e.prestazione?.prezzo_visita_cents, st.ticket))} da incassare` : 'nessun ticket'}</dd></div>
             </dl>
             <div class="no-print flex flex-col sm:flex-row gap-3">
                 <button type="button" data-apri-dopo="${e.id}" class="${btnSecondario}">Apri la prenotazione${confermata ? ' (incasso o bollettino)' : ''}</button>
@@ -778,7 +778,7 @@ function disegnaTariffe() {
         <div class="grid grid-cols-1 lg:grid-cols-5 gap-5">
             <div class="lg:col-span-3 space-y-4">
                 ${listino(medico, tutte)}
-                <p class="text-sm text-slate-500">La tariffa è il costo della visita che il paziente paga a te. Il ticket di prenotazione (${percentoTesto(st.percento)} della tariffa) è separato e va all'hub.</p>
+                <p class="text-sm text-slate-500">La tariffa è il costo della visita che il paziente paga a te. Il ticket di prenotazione (${euro(st.ticket)}, uguale per ogni prestazione) è separato e va all'hub.</p>
                 ${prest.length ? `<h2 class="font-bold text-slate-900 pt-2">Altre prestazioni</h2>${prest.map(modulo).join('')}` : ''}
             </div>
             <div class="lg:col-span-2 space-y-5">
@@ -1038,10 +1038,10 @@ function disegnaImpostazioni() {
         <form data-admin="imposta_impostazioni" class="${card} space-y-4 max-w-lg">
             <div>
                 <h2 class="font-bold text-slate-900">Ticket di prenotazione</h2>
-                <p class="text-sm text-slate-500">Percentuale della tariffa della prestazione pagata dal paziente, sia online sia tramite hub. Il ticket va per intero all'hub di riferimento: Click Dottore percepisce solo gli abbonamenti.</p>
+                <p class="text-sm text-slate-500">Importo fisso pagato dal paziente per ogni prenotazione, uguale per tutte le prestazioni qualunque sia la tariffa, sia online sia tramite hub. Se lo cambi, aggiorna anche l'importo indicato nei Termini del servizio (punto 6) e nella pagina principale. Il ticket va per intero all'hub di riferimento: Click Dottore percepisce solo gli abbonamenti.</p>
             </div>
-            <label class="block"><span class="block text-xs font-semibold text-slate-600 mb-1">Percentuale sulla tariffa (%)</span>
-                <input name="ticket_percento" type="number" min="0.1" max="100" step="0.1" value="${esc(i.ticket_percento ?? '10')}" required class="${classeCampo}"></label>
+            <label class="block"><span class="block text-xs font-semibold text-slate-600 mb-1">Importo del ticket (€)</span>
+                <input name="ticket_euro" type="number" min="0.5" max="100" step="0.01" value="${esc(((Number(i.ticket_cents ?? 1000)) / 100).toFixed(2))}" required class="${classeCampo}"></label>
             <div class="pt-2 border-t border-slate-100">
                 <h2 class="font-bold text-slate-900 mt-2">Prezzi degli abbonamenti mensili</h2>
                 <p class="text-sm text-slate-500">Valgono per i nuovi abbonamenti di medici e hub; chi è già abbonato mantiene il prezzo sottoscritto.</p>
@@ -1069,7 +1069,7 @@ async function inviaAdmin(form) {
     if (azione === 'crea_hub') dati.codice = String(f.codice || '').toUpperCase();
     if (azione === 'imposta_impostazioni') {
         dati = {
-            azione, ticket_percento: String(f.ticket_percento).replace(',', '.'),
+            azione, ticket_euro: String(f.ticket_euro).replace(',', '.'),
             email_candidature: f.email_candidature,
         };
         for (const p of PIANI) dati[`abbonamento_${p}_cents`] = Math.round(Number(String(f[`abbonamento_${p}`]).replace(',', '.')) * 100);
@@ -1082,7 +1082,7 @@ async function inviaAdmin(form) {
             crea_medico: 'Medico aggiunto', crea_prestazione: 'Prestazione aggiunta', crea_hub: 'Hub aggiunto',
             invita_utente: 'Utenza creata: l\'invito è stato inviato via email', imposta_impostazioni: 'Impostazioni salvate', aggiorna_hub: 'Hub aggiornato',
         };
-        if (azione === 'imposta_impostazioni') st.percento = Number(dati.ticket_percento);
+        if (azione === 'imposta_impostazioni') st.ticket = Math.round(Number(dati.ticket_euro) * 100);
         await vai(st.scheda);
         avviso(testi[azione] || 'Fatto', 'ok');
     } catch (err) {
@@ -1117,8 +1117,8 @@ async function apriSposta() {
 // ---------------------------------------------------------------------
 function testoTicketNuova() {
     const pr = st.prestazioni.find((x) => x.id === st.nuova?.prestazioneId);
-    const t = pr ? ticketDi(pr.prezzo_visita_cents, st.percento) : 0;
-    const quanto = pr ? (t ? `di ${euro(t)}` : '') : `(il ${percentoTesto(st.percento)} della tariffa)`;
+    const t = pr ? ticketDi(pr.prezzo_visita_cents, st.ticket) : 0;
+    const quanto = pr ? (t ? `di ${euro(t)}` : '') : `di ${euro(st.ticket)}`;
     if (pr && !t) return 'Per questa prestazione non c\'è ticket da incassare.';
     return `Il ticket ${quanto} spetta interamente al tuo hub: lo incassi allo sportello o con il bollettino online, dal dettaglio della prenotazione.`;
 }
@@ -1183,7 +1183,7 @@ function disegnaIncassi() {
             <div class="${card} space-y-3">
                 <h2 class="font-bold text-slate-900">Conto Stripe per i ticket</h2>
                 ${stato}
-                <p class="text-xs text-slate-500">Il ticket (${percentoTesto(st.percento)} della tariffa della visita) delle prenotazioni online dei medici della tua città, o di cui sei l'hub più vicino, si paga direttamente sul tuo conto Stripe. Le commissioni di Stripe sono a carico del conto che incassa; i rimborsi dovuti al paziente partono in automatico dallo stesso conto.</p>
+                <p class="text-xs text-slate-500">Il ticket (${euro(st.ticket)} per ogni prenotazione) delle prenotazioni online dei medici della tua città, o di cui sei l'hub più vicino, si paga direttamente sul tuo conto Stripe. Le commissioni di Stripe sono a carico del conto che incassa; i rimborsi dovuti al paziente partono in automatico dallo stesso conto.</p>
             </div>
             <div class="${card} space-y-3">
                 <h2 class="font-bold text-slate-900">Ticket incassati</h2>
