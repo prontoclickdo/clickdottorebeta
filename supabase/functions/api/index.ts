@@ -364,7 +364,8 @@ type R = any;
 // Hub che possono gestire prenotazioni online: attivi, con abbonamento valido e Stripe pronto
 async function hubIdonei(): Promise<R[]> {
   const [{ data: elenco }, { data: abb }] = await Promise.all([
-    db.from("hub").select("*").eq("attivo", true).eq("stripe_pronto", true).not("stripe_account_id", "is", null).order("creato_il"),
+    // hub di prova (colonna prova): prenotabili anche senza Stripe, il ticket si paga presso l'hub
+    db.from("hub").select("*").eq("attivo", true).or("prova.eq.true,and(stripe_pronto.eq.true,stripe_account_id.not.is.null)").order("creato_il"),
     db.from("abbonamenti").select("hub_id, stato").not("hub_id", "is", null),
   ]);
   const validi = new Set((abb ?? []).filter((a: R) => STATI_VALIDI.includes(a.stato)).map((a: R) => a.hub_id));
