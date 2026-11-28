@@ -52,6 +52,8 @@ html.dark .group:hover .group-hover\:text-skybrand-700 { color: #a9c6f0; }
 html.dark .focus\:ring-skybrand-200:focus { --tw-ring-color: rgba(122, 167, 230, .35); }
 html.dark .bg-skybrand-50 { background-color: rgba(122, 167, 230, .10); }
 html.dark .bg-skybrand-100 { background-color: rgba(122, 167, 230, .18); }
+html.dark .bg-skybrand-50\/50,
+html.dark .bg-skybrand-50\/40 { background-color: rgba(122, 167, 230, .12); }
 html.dark .hover\:bg-skybrand-50:hover { background-color: rgba(122, 167, 230, .14); }
 html.dark .border-skybrand-200,
 html.dark .border-skybrand-300 { border-color: rgba(122, 167, 230, .35); }
