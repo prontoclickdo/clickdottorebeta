@@ -88,10 +88,6 @@
 
             <!-- Richiesta del paziente -->
             <form id="modulo" hidden novalidate class="space-y-5">
-                <div class="rounded-xl border px-4 py-3 text-sm bg-skybrand-50 border-skybrand-200 text-slate-700">
-                    <i class="fa-solid fa-circle-info mr-1.5 text-skybrand-500"></i>Scegli prestazione e orario: la richiesta arriva al medico, che la conferma o la rifiuta entro 48 ore.
-                    Solo dopo la conferma paghi il ticket di prenotazione<span id="quota-info"></span>, entro 24 ore: serve a sostenere l'assistenza degli hub aderenti. La tariffa della visita si paga al medico.
-                </div>
                 <section class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6">
                     <h2 class="text-sm font-bold text-slate-500 uppercase tracking-wider mb-4">1 · Scegli la prestazione</h2>
                     <div id="prestazioni" class="space-y-2"></div>
@@ -262,7 +258,6 @@
                 return;
             }
 
-            $('quota-info').textContent = ` di ${euro(importoTicket)}`;
             $('prestazioni').innerHTML = pr.map((p) => `
                 <label class="flex items-start gap-3 p-3.5 rounded-xl border border-slate-200 hover:border-skybrand-300 cursor-pointer transition">
                     <input type="radio" name="prestazione_id" value="${esc(p.id)}" class="mt-1 w-4 h-4 shrink-0">
@@ -284,7 +279,6 @@
         async function scegliPrestazione(id) {
             prestazioneId = id;
             const scelta = prestazioni.find((p) => p.id === id);
-            $('quota-info').textContent = scelta && ticket(scelta) ? ` di ${euro(ticket(scelta))}` : ` di ${euro(importoTicket)}`;
             slotScelto = null;
             $('slot').innerHTML = '<p class="text-sm text-slate-500"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Carico gli orari liberi...</p>';
             try {
