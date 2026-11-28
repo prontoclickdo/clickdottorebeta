@@ -49,7 +49,6 @@
             </div>
             <div class="rounded-2xl bg-skybrand-50 border border-skybrand-200 p-4 flex items-center justify-between gap-4">
                 <div><div class="text-xs text-slate-500">Codice prenotazione</div><div id="codice" class="font-mono text-lg font-bold text-slate-900"></div></div>
-                <div class="text-right"><div class="text-xs text-slate-500">Importo</div><div id="importo" class="text-2xl font-bold text-slate-900"></div></div>
             </div>
             <dl id="dettagli" class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm"></dl>
             <div id="stato"></div>
@@ -85,7 +84,6 @@
         try {
             const b = await api('info-bollettino', { metodo: 'GET', query: { t: token } });
             $('codice').textContent = b.codice;
-            $('importo').textContent = euro(b.quota_cents);
             const riga = (k, v) => `<div><dt class="text-xs text-slate-500">${k}</dt><dd class="font-medium text-slate-900">${esc(v)}</dd></div>`;
             $('dettagli').innerHTML = [
                 riga('Paziente', b.paziente),
@@ -101,7 +99,7 @@
                 stato.innerHTML = '<i class="fa-solid fa-circle-check mr-1.5"></i>Quota già pagata. Grazie!';
             } else if (b.pagabile) {
                 $('btn-paga').hidden = false;
-                $('btn-paga-testo').textContent = `Paga ${euro(b.quota_cents)} con carta`;
+                $('btn-paga-testo').textContent = 'Paga con carta';
                 $('btn-stampa').hidden = false;
                 $('qr-box').hidden = !stampa;
                 if (stampa) {

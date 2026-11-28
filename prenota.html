@@ -129,7 +129,7 @@
                 <h2 class="text-sm font-bold text-slate-500 uppercase tracking-wider">Riepilogo della richiesta</h2>
                 <dl id="riepilogo-dati" class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm"></dl>
                 <div class="rounded-xl bg-skybrand-50 border border-skybrand-200 p-4 text-sm text-slate-700">
-                    Adesso non paghi nulla. Se il medico conferma riceverai un'email e avrai <strong>24 ore</strong> per pagare la quota di prenotazione<span id="riepilogo-quota"></span> dalla tua area personale.
+                    Adesso non paghi nulla. Se il medico conferma riceverai un'email e avrai <strong>24 ore</strong> per pagare la quota di prenotazione dalla tua area personale.
                     <span class="block text-xs text-slate-500 mt-1">Il costo della visita, stabilito dal medico, si paga al medico. Il ticket di prenotazione è incassato dall'hub e sostiene l'assistenza per prenotazione, eventuali spostamenti di orario o giorno e altre necessità. Il medico ha 48 ore per confermare la richiesta.</span>
                     <span class="block text-xs text-slate-500 mt-1"><strong>Rimborso:</strong> se cambi idea, la quota ti viene rimborsata solo se annulli almeno 48 ore prima della visita; dopo non è rimborsabile.</span>
                 </div>
@@ -187,7 +187,6 @@
         const infoPrestazione = (p) => [
             `Durata ${durata(p.durata_minuti || 30)}`,
             p.prezzo_visita_cents != null ? `tariffa della visita ${euro(p.prezzo_visita_cents)}` : '',
-            ticket(p) ? `ticket di prenotazione ${euro(ticket(p))}` : '',
         ].filter(Boolean).join(' · ');
 
         async function avvia() {
@@ -227,7 +226,7 @@
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 py-3">
                         <div class="min-w-0">
                             <div class="font-medium text-slate-900">${esc(p.nome)}</div>
-                            <div class="text-xs text-slate-500">Durata ${esc(durata(p.durata_minuti || 30))}${ticket(p) ? ` · ticket di prenotazione ${euro(ticket(p))}` : ''}</div>
+                            <div class="text-xs text-slate-500">Durata ${esc(durata(p.durata_minuti || 30))}</div>
                         </div>
                         <div class="flex items-center justify-between sm:justify-end gap-3 shrink-0">
                             <span class="font-bold text-slate-900">${p.prezzo_visita_cents != null ? euro(p.prezzo_visita_cents) : '<span class="text-sm font-medium text-slate-500">Tariffa da concordare</span>'}</span>
@@ -459,7 +458,6 @@
                 riga('Data e ora', quando(slotScelto)),
                 riga('Durata', durata(pr?.durata_minuti || 30)),
                 pr?.prezzo_visita_cents != null ? riga('Tariffa della visita', euro(pr.prezzo_visita_cents)) : '',
-                ticket(pr) ? riga('Ticket di prenotazione', euro(ticket(pr))) : '',
                 hubR ? riga('Hub di riferimento', `${hubR.nome}${hubR.citta ? ` · ${hubR.citta}` : ''}`) : '',
                 riga('Paziente', `${dati.nome} ${dati.cognome}`),
                 riga('Codice fiscale', dati.codice_fiscale),
@@ -468,7 +466,6 @@
                 riga('Email', dati.email),
                 note ? riga('Note', note) : '',
             ].join('');
-            $('riepilogo-quota').textContent = ticket(pr) ? ` di ${euro(ticket(pr))}` : '';
             form.hidden = true;
             $('riepilogo').hidden = false;
             messaggio($('errori-invio'), '');

@@ -213,7 +213,7 @@
                     <div class="mt-3 rounded-xl border border-skybrand-200 bg-skybrand-50 p-3.5 space-y-3">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <p class="text-sm text-slate-700">Il medico ha confermato. Paga il ticket di prenotazione entro <strong>${esc(quando(p.scadenza))}</strong>, altrimenti l'orario torna libero.<span class="block text-xs text-slate-500 mt-1">Il ticket è incassato dall'hub e sostiene la sua assistenza; la tariffa della visita si paga al medico.</span></p>
-                        <button type="button" data-paga="${p.id}" class="shrink-0 px-4 py-2.5 bg-skybrand-500 hover:bg-skybrand-600 text-white text-sm font-semibold rounded-xl transition disabled:opacity-60"><i class="fa-solid fa-lock mr-1"></i> Paga ${euro(p.quota_cents)}</button>
+                        <button type="button" data-paga="${p.id}" class="shrink-0 px-4 py-2.5 bg-skybrand-500 hover:bg-skybrand-600 text-white text-sm font-semibold rounded-xl transition disabled:opacity-60"><i class="fa-solid fa-lock mr-1"></i> Paga il ticket</button>
                     </div>
                     <label class="flex items-start gap-2.5 text-xs text-slate-600"><input type="checkbox" data-recesso class="mt-0.5 w-4 h-4 shrink-0">
                         <span>Chiedo che il servizio di prenotazione sia eseguito subito e prendo atto che, con il pagamento e la conferma della prenotazione, il servizio è interamente prestato e perdo il diritto di recesso (art. 59, comma 1, lettera a, del Codice del consumo). Restano valide le regole di annullamento e rimborso dei <a href="termini.html#rimborsi" target="_blank" class="text-skybrand-600 underline">termini del servizio</a>.</span></label>
@@ -240,7 +240,7 @@
                     ${visita}${paga}${attesa}${rifiuto}${nota}${politica}
                     <div data-msg hidden class="mt-3"></div>
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <p class="mt-3 text-xs text-slate-500">Codice <span class="font-mono font-semibold text-slate-700">${esc(p.codice || '-')}</span> · richiesta del ${esc(dataOra(p.creata_il))} · quota ${euro(p.quota_cents)}${p.pagata_il ? ' pagata' : ''}</p>
+                        <p class="mt-3 text-xs text-slate-500">Codice <span class="font-mono font-semibold text-slate-700">${esc(p.codice || '-')}</span> · richiesta del ${esc(dataOra(p.creata_il))}${p.pagata_il ? ' · ticket pagato' : ''}</p>
                         ${annulla}
                     </div>
                 </article>`;
