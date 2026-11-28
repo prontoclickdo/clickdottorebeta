@@ -443,6 +443,49 @@ function erroreInserimento(error: any): never {
 // Il medico deve confermare entro 48 ore dal ricevimento della richiesta (e comunque entro un'ora prima della visita)
 const scadenzaRisposta = (inizio: Date) => minimo(new Date(Date.now() + 48 * ORA), new Date(inizio.getTime() - ORA));
 
+// ---------------------------------------------------------------------
+// Ore lavorative secondo il calendario italiano (ora di Roma)
+// Non lavorativi: sabato, domenica, festività nazionali (Capodanno, Epifania, Pasqua, Lunedì dell'Angelo,
+// 25 aprile, 1° maggio, 2 giugno, Ferragosto, San Francesco - 4 ottobre, dalla legge 151/2025 -, Ognissanti,
+// Immacolata, Natale, Santo Stefano) e, per scelta del servizio, San Silvestro (31 dicembre)
+// ---------------------------------------------------------------------
+const FESTIVI_FISSI = new Set(["01-01", "01-06", "04-25", "05-01", "06-02", "08-15", "10-04", "11-01", "12-08", "12-25", "12-26", "12-31"]);
+const giornoRoma = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome", year: "numeric", month: "2-digit", day: "2-digit", weekday: "short" });
+
+// Pasqua (calendario gregoriano, algoritmo di Meeus/Jones/Butcher): restituisce "MM-GG"
+function pasqua(anno: number): string {
+  const a = anno % 19, b = Math.floor(anno / 100), c = anno % 100, d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mese = Math.floor((h + l - 7 * m + 114) / 31), giorno = ((h + l - 7 * m + 114) % 31) + 1;
+  return `${String(mese).padStart(2, "0")}-${String(giorno).padStart(2, "0")}`;
+}
+function giornoDopo(mmgg: string, anno: number): string {
+  const [m, g] = mmgg.split("-").map(Number);
+  const d = new Date(Date.UTC(anno, m - 1, g + 1));
+  return `${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+}
+const cacheLavorativo = new Map<string, boolean>();
+function lavorativo(t: Date): boolean {
+  const p = Object.fromEntries(giornoRoma.formatToParts(t).map((x) => [x.type, x.value]));
+  const chiave = `${p.year}-${p.month}-${p.day}`;
+  const noto = cacheLavorativo.get(chiave);
+  if (noto !== undefined) return noto;
+  const anno = Number(p.year), mmgg = `${p.month}-${p.day}`, pq = pasqua(anno);
+  const esito = !["Sat", "Sun"].includes(p.weekday) && !FESTIVI_FISSI.has(mmgg) && mmgg !== pq && mmgg !== giornoDopo(pq, anno);
+  cacheLavorativo.set(chiave, esito);
+  return esito;
+}
+// Aggiunge ore contando solo il tempo dei giorni lavorativi (a passi di un minuto)
+function aggiungiOreLavorative(inizio: Date, ore: number): Date {
+  let t = inizio.getTime(), resto = ore * 60;
+  for (let giri = 0; resto > 0 && giri < 60 * 24 * 30; giri++) {
+    if (lavorativo(new Date(t))) resto--;
+    t += 60 * 1000;
+  }
+  return new Date(t);
+}
+
 // Politica di rimborso: se il paziente ci ripensa, il ticket si rimborsa solo con almeno 48 ore di preavviso
 const PREAVVISO_RIMBORSO = 48 * ORA;
 // deno-lint-ignore no-explicit-any
@@ -533,7 +576,7 @@ async function avvisaPazienteRichiesta(p: Pren) {
     <p>Gentile ${esc(p.paziente_nome)} ${esc(p.paziente_cognome)},<br>abbiamo inoltrato la tua richiesta al medico.</p>
     ${boxCodice(p.codice, p.codice_richiesta)}
     ${tabellaVisita(p, p.hub ? cella("Hub", `${esc(p.hub.nome)}${p.hub.citta ? `, ${esc(p.hub.citta)}` : ""}`) : "")}
-    <p>Non devi pagare nulla adesso. Riceverai un'email appena il medico conferma: da quel momento avrai 24 ore per pagare
+    <p>Non devi pagare nulla adesso. Riceverai un'email appena il medico conferma: da quel momento avrai 24 ore lavorative (sabato, domenica e festivi esclusi) per pagare
     la quota di prenotazione di ${euro(p.quota_cents)} dalla tua area personale.</p>
     ${pulsanteEmail(`${SITE}/area-paziente.html`, "Vai alla tua area")}`));
 }
@@ -1024,7 +1067,8 @@ async function aggiornaPrenotazione(req: Request) {
         const agg = await aggiorna({ stato: "confermata", confermata_il: ora, scadenza: null });
         await avvisaVisitaConfermata(agg, { medico: !eMedico });
       } else if (p.canale === "online") {
-        const scadenza = minimo(new Date(Date.now() + 24 * ORA), new Date(p.visita_il));
+        // 24 ore lavorative: sabato, domenica e festivi non contano (e comunque entro l'orario della visita)
+        const scadenza = minimo(aggiungiOreLavorative(new Date(), 24), new Date(p.visita_il));
         const agg = await aggiorna({ stato: "da_pagare", confermata_il: ora, scadenza: scadenza.toISOString() });
         await avvisaPazienteDaPagare(agg);
       } else {
