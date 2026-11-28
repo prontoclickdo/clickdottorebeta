@@ -161,7 +161,7 @@
         </div>
     </footer>
     <script type="module">
-        import { supabase, api, esc, euro, data, quando, durata, ticketImporto, ticketDi, htmlCampiPaziente, leggiPaziente, erroriPaziente, messaggio, slotLiberi, selettoreSlot, seguiCambioUtente } from './app.js?v=7';
+        import { supabase, api, esc, euro, data, quando, durata, ticketImporto, ticketDi, htmlCampiPaziente, leggiPaziente, erroriPaziente, messaggio, slotLiberi, selettoreSlot, seguiCambioUtente, sessioneValida } from './app.js?v=8';
         seguiCambioUtente();
 
         const params = new URLSearchParams(location.search);
@@ -191,7 +191,8 @@
 
         async function avvia() {
             if (!/^[0-9a-f-]{36}$/i.test(medicoId)) return nonTrovato();
-            const { data: sess } = await supabase.auth.getSession();
+            const sessione = await sessioneValida();
+            const sess = { session: sessione };
             let staff = false;
             if (sess.session) {
                 const { data: paz } = await supabase.from('pazienti').select('*').eq('id', sess.session.user.id).maybeSingle();

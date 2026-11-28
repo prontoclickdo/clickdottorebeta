@@ -27,8 +27,25 @@ export async function api(percorso, { metodo = 'POST', dati, conAccesso = false,
         throw new Error('Connessione non riuscita, controlla la rete e riprova');
     }
     const corpo = await risposta.json().catch(() => ({}));
+    if (!risposta.ok && risposta.status === 401 && conAccesso && !(await sessioneValida())) {
+        // la sessione salvata nel browser non esiste più sul server (per esempio è stata chiusa da un altro dispositivo)
+        throw new Error('La tua sessione è scaduta: esci e accedi di nuovo per continuare');
+    }
     if (!risposta.ok) throw new Error(corpo.errore || 'Errore imprevisto, riprova');
     return corpo;
+}
+
+// Sessione verificata col server: se nel browser è rimasta una sessione chiusa altrove la toglie e restituisce null.
+// Se il server non risponde (rete assente) tiene buona la sessione salvata.
+export async function sessioneValida() {
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) return null;
+    const { error } = await supabase.auth.getUser();
+    if (error && [401, 403].includes(error.status)) {
+        await supabase.auth.signOut({ scope: 'local' });
+        return null;
+    }
+    return data.session;
 }
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

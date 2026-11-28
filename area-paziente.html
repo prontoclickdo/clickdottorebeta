@@ -85,7 +85,7 @@
         </div>
     </footer>
     <script type="module">
-        import { supabase, api, esc, euro, dataOra, quando, erroriPaziente, messaggio, seguiCambioUtente } from './app.js?v=7';
+        import { supabase, api, esc, euro, dataOra, quando, erroriPaziente, messaggio, seguiCambioUtente, sessioneValida } from './app.js?v=8';
         seguiCambioUtente();
         const $ = (id) => document.getElementById(id);
 
@@ -142,11 +142,11 @@
 
         document.addEventListener('click', async (e) => {
             if (!e.target.closest('[data-esci]')) return;
-            await supabase.auth.signOut();
+            await supabase.auth.signOut({ scope: 'local' });
             location.replace('/');
         });
 
-        const { data: s } = await supabase.auth.getSession();
+        const s = { session: await sessioneValida() };
         if (!s.session) { location.replace('accedi.html'); await new Promise(() => {}); }
         const uid = s.session?.user.id;
 

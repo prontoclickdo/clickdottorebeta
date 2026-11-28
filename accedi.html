@@ -71,15 +71,14 @@
         </div>
     </footer>
     <script type="module">
-        import { supabase, api, messaggio } from './app.js?v=7';
+        import { supabase, api, messaggio, sessioneValida } from './app.js?v=8';
         const $ = (id) => document.getElementById(id);
 
         // dopo l'accesso torna alla prenotazione, se si arriva da lì
         const torna = new URLSearchParams(location.search).get('torna') || '';
         const destinazione = /^prenota\.html\?[\w=&%-]*$/.test(torna) ? torna : 'area.html';
 
-        const { data: s } = await supabase.auth.getSession();
-        if (s.session) location.replace(destinazione);
+        if (await sessioneValida()) location.replace(destinazione);
 
         $('link-recupero').addEventListener('click', () => { $('vista-accesso').hidden = true; $('vista-recupero').hidden = false; });
         $('link-accesso').addEventListener('click', () => { $('vista-recupero').hidden = true; $('vista-accesso').hidden = false; });

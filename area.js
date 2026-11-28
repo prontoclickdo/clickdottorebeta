@@ -2,7 +2,7 @@
 import {
     supabase, api, esc, euro, dataOra, data, quando, durata, ticketImporto, ticketDi, badgeStato,
     htmlCampiPaziente, leggiPaziente, erroriPaziente, messaggio, classeCampo, slotLiberi, selettoreSlot, seguiCambioUtente,
-} from './app.js?v=7';
+} from './app.js?v=8';
 
 const $ = (id) => document.getElementById(id);
 const RUOLI = { admin: 'Amministratore', operatore: 'Hub', medico: 'Medico', medico_hub: 'Medico e hub' };
@@ -1322,7 +1322,7 @@ function rigaAbbonamento(tipo, id) {
 document.addEventListener('click', async (e) => {
     const t = e.target.closest('button, [data-chiudi]');
     if (!t) return;
-    if (t.hasAttribute('data-esci')) { await supabase.auth.signOut(); return location.replace('accedi.html'); }
+    if (t.hasAttribute('data-esci')) { await supabase.auth.signOut({ scope: 'local' }); return location.replace('accedi.html'); }
     if (t.dataset.scheda) return vai(t.dataset.scheda);
     if (t.hasAttribute('data-vedi-richieste')) { st.filtro = 'da_confermare'; return vai('prenotazioni'); }
     if (t.dataset.filtro) { st.filtro = t.dataset.filtro; return disegnaPrenotazioni(); }
