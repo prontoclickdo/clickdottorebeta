@@ -848,22 +848,22 @@ async function richiestaOnline(req: Request) {
 
   const slot = await verificaSlot(prestazione_id, body.inizio);
   const quota = await ticketPrestazione(prestazione_id);
-  // hub che gestisce la richiesta e incassa il ticket:
-  // 1) quello del medico, se il medico fa anche da hub; 2) quello scelto dal paziente; 3) quello di riferimento del medico
+  // hub che gestisce la richiesta e incassa il ticket (obbligatorio: il codice della prenotazione comincia con il suo):
+  // quello del medico, se il medico fa anche da hub; altrimenti l'hub o il medico+hub scelto dal paziente
   let hub = await hubProprioDelMedico(slot.medico_id);
-  if (!hub && body.hub_id) {
+  if (!hub) {
+    if (!(await hubIdonei()).length) {
+      throw new HttpError(503, "Le prenotazioni online non sono ancora attive: nessun hub ha completato l'adesione. Riprova tra qualche giorno.");
+    }
+    if (!body.hub_id) throw new HttpError(400, "Scegli l'hub o il medico+hub che seguirà la tua prenotazione");
     const scelto = uuid(body.hub_id, "hub");
     hub = (await hubIdonei()).find((h) => h.id === scelto) ?? null;
     if (!hub) throw new HttpError(409, "L'hub scelto non può più gestire prenotazioni online: scegline un altro");
   }
-  if (!hub) hub = await hubDiRiferimento(slot.medico_id);
   const cittaPaziente = testo(body.citta_paziente, "comune", 80, false);
   if (cittaPaziente) await db.from("pazienti").update({ citta: cittaPaziente }).eq("id", paziente_id);
-  if (!hub && quota > 0) {
-    throw new HttpError(503, "Le prenotazioni online per questo medico non sono ancora attive: nessun hub della zona ha completato l'adesione. Riprova tra qualche giorno.");
-  }
   // il codice della prenotazione comincia con quello dell'hub che la prende in carico (es. HB-MT-001-2026-7K3P9Q)
-  const { data: codice, error: errCodice } = await db.rpc("genera_codice", { p_canale: "online", p_hub_codice: hub?.codice ?? null });
+  const { data: codice, error: errCodice } = await db.rpc("genera_codice", { p_canale: "online", p_hub_codice: hub.codice });
   if (errCodice || !codice) throw new HttpError(500, "Impossibile generare il codice");
 
   const { data: pren, error } = await db.from("prenotazioni").insert({
@@ -871,7 +871,7 @@ async function richiestaOnline(req: Request) {
     paziente_nome: paziente.nome, paziente_cognome: paziente.cognome,
     paziente_codice_fiscale: paziente.codice_fiscale, paziente_data_nascita: paziente.data_nascita,
     paziente_telefono: paziente.telefono, paziente_email: paziente.email, note,
-    consenso_privacy: true, consenso_dati_sanitari: true, quota_cents: quota, quota_hub_cents: quota, hub_id: hub?.id ?? null,
+    consenso_privacy: true, consenso_dati_sanitari: true, quota_cents: quota, quota_hub_cents: quota, hub_id: hub.id,
     stato: "richiesta", visita_il: slot.inizio.toISOString(), visita_fine: slot.fine.toISOString(),
     scadenza: scadenzaRisposta(slot.inizio).toISOString(),
   }).select("id, codice").single();

@@ -108,7 +108,7 @@
 
                 <section class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6">
                     <h2 class="text-sm font-bold text-slate-500 uppercase tracking-wider mb-1">4 · Hub di riferimento</h2>
-                    <p class="text-xs text-slate-500 mb-4">L'hub segue la tua prenotazione insieme al medico, incassa il ticket e puoi rivolgerti a lui per qualsiasi necessità.</p>
+                    <p class="text-xs text-slate-500 mb-4">Scegli l'hub o il medico+hub che seguirà la tua prenotazione insieme al medico: incassa il ticket e puoi rivolgerti a lui per qualsiasi necessità. La scelta è obbligatoria e il codice della prenotazione comincerà con il suo.</p>
                     <div id="hub-scelta"><p class="text-sm text-slate-500"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Carico gli hub...</p></div>
                 </section>
 
@@ -364,11 +364,12 @@
                 return;
             }
             if (!hubs.length) {
-                el.innerHTML = '<p class="text-sm text-slate-500">Al momento nessun hub può gestire prenotazioni online: per le prestazioni con ticket riprova tra qualche giorno.</p>';
+                el.innerHTML = '<p class="text-sm text-slate-500">Al momento nessun hub può gestire prenotazioni online: riprova tra qualche giorno.</p>';
                 return;
             }
             const ordinati = ordinaHub();
-            if (suggerisci || !hubScelto) hubScelto = ordinati[0].id;
+            // la scelta è del paziente (obbligatoria): nessun hub selezionato in automatico
+            if (hubScelto && !ordinati.some((h) => h.id === hubScelto)) hubScelto = null;
             const etichetta = luogoPaziente ? `vicino a ${esc(luogoPaziente.nome)}` : 'vicino al medico';
             el.innerHTML = `
                 <label class="block mb-3 relative"><span class="block text-xs font-semibold text-slate-600 mb-1">Il tuo comune (per suggerirti l'hub più comodo)</span>
@@ -378,7 +379,7 @@
                 <div class="space-y-2">${ordinati.map((h, i) => `
                     <label class="flex items-start gap-3 p-3.5 rounded-xl border ${h.id === hubScelto ? 'border-skybrand-400 bg-skybrand-50/50' : 'border-slate-200'} hover:border-skybrand-300 cursor-pointer transition">
                         <input type="radio" name="hub_scelto" value="${esc(h.id)}" ${h.id === hubScelto ? 'checked' : ''} class="mt-1 w-4 h-4 shrink-0">
-                        <span class="min-w-0 flex-1"><span class="block font-semibold text-slate-900">${esc(h.nome)}${i === 0 ? ` <span class="ml-1 text-xs font-semibold text-skybrand-700 bg-skybrand-50 border border-skybrand-200 px-2 py-0.5 rounded-full">Suggerito ${h.stesso ? 'nel tuo comune' : etichetta}</span>` : ''}</span>
+                        <span class="min-w-0 flex-1"><span class="block font-semibold text-slate-900">${esc(h.nome)} <span class="ml-1 text-xs font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full">${h.tipo === 'medico' ? 'Medico+hub' : 'Hub'}</span>${i === 0 ? ` <span class="ml-1 text-xs font-semibold text-skybrand-700 bg-skybrand-50 border border-skybrand-200 px-2 py-0.5 rounded-full">Suggerito ${h.stesso ? 'nel tuo comune' : etichetta}</span>` : ''}</span>
                         <span class="block text-xs text-slate-500 mt-0.5">${esc([h.indirizzo, h.citta].filter(Boolean).join(', '))}${h.km != null ? ` · ${h.km < 1 ? 'meno di 1' : Math.round(h.km)} km` : ''}</span></span>
                     </label>`).join('')}</div>`;
         }
@@ -456,6 +457,7 @@
             if (!prestazioneId) errori.push('Scegli la prestazione');
             else if (!slotScelto) errori.push('Scegli giorno e ora della visita');
             errori.push(...erroriPaziente(dati));
+            if (!hubFisso && !hubScelto) errori.push(hubs.length ? 'Scegli l\'hub o il medico+hub che seguirà la tua prenotazione' : 'Al momento nessun hub può gestire prenotazioni online: riprova tra qualche giorno');
             if (!form.consenso_privacy.checked || !form.consenso_dati_sanitari.checked) errori.push('Per prenotare servono entrambi i consensi');
             if (errori.length) { $('errori-modulo').hidden = false; messaggio($('errori-modulo'), errori); return; }
             $('errori-modulo').hidden = true;
@@ -476,7 +478,7 @@
                 pr?.prezzo_visita_cents != null ? riga('Prezzo della prestazione', euro(pr.prezzo_visita_cents)) : riga('Prezzo della prestazione', 'Da concordare con il medico'),
                 riga('Ticket prenotazione', euro(importoTicket)),
                 riga('Differenza da pagare al medico alla visita', pr?.prezzo_visita_cents != null ? euro(Math.max(0, pr.prezzo_visita_cents - importoTicket)) : 'Da concordare con il medico'),
-                hubR ? riga('Hub di riferimento', `${hubR.nome}${hubR.citta ? ` · ${hubR.citta}` : ''}`) : '',
+                hubR ? riga(hubR.tipo === 'medico' ? 'Medico+hub di riferimento' : 'Hub di riferimento', `${hubR.nome}${hubR.citta ? ` · ${hubR.citta}` : ''}`) : '',
                 riga('Paziente', `${dati.nome} ${dati.cognome}`),
                 riga('Codice fiscale', dati.codice_fiscale),
                 riga('Data di nascita', data(dati.data_nascita)),
