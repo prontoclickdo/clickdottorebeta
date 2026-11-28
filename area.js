@@ -951,8 +951,8 @@ function disegnaHub() {
                 <label class="block"><span class="block text-xs font-semibold text-slate-600 mb-1">Tipo</span>
                     <select name="tipo" class="${classeCampo}"><option value="struttura">Struttura privata</option><option value="medico">Medico che fa da hub</option></select></label>
                 ${campo('nome', 'Nome', 'text', 'required')}
-                ${campo('codice', 'Codice hub (entra nei codici CDH)', 'text', 'required maxlength="10" placeholder="Es. MT014" style="text-transform:uppercase"')}
-                <div class="grid grid-cols-2 gap-3">${campo('citta', 'Città')}${campo('telefono', 'Telefono', 'tel')}</div>
+                <div class="grid grid-cols-2 gap-3">${campo('citta', 'Città', 'text', 'required placeholder="Es. Matera"')}${campo('telefono', 'Telefono', 'tel')}</div>
+                <p class="text-xs text-slate-500">Il codice dell'hub si assegna da solo dalla provincia della città: <span class="font-mono">HB-MT-001</span> per le strutture, <span class="font-mono">MHB-MT-001</span> per i medici che fanno da hub. Comincia così anche il codice di ogni prenotazione che l'hub prende in carico. Se ci sono più comuni con lo stesso nome scrivi anche la provincia, es. <span class="font-mono">Calliano (TN)</span>.</p>
                 ${campo('indirizzo', 'Indirizzo')}
                 ${campo('email', 'Email', 'email')}
                 ${campo('coordinate', 'Coordinate sulla mappa (facoltative)', 'text', 'placeholder="Es. 40.6664, 16.6043"')}
@@ -1067,7 +1067,6 @@ async function inviaAdmin(form) {
     const btn = form.querySelector('button[type=submit]');
     let dati = { azione, ...f };
     if (azione === 'crea_medico') dati.prestazioni = String(f.prestazioni || '').split('\n').map((s) => s.trim()).filter(Boolean).map((nome) => ({ nome }));
-    if (azione === 'crea_hub') dati.codice = String(f.codice || '').toUpperCase();
     if (azione === 'imposta_impostazioni') {
         dati = {
             azione, ticket_euro: String(f.ticket_euro).replace(',', '.'),
@@ -1078,9 +1077,9 @@ async function inviaAdmin(form) {
     if (azione === 'invita_utente') { dati.hub_id = f.hub_id || null; dati.medico_id = f.medico_id || null; }
     btn.disabled = true;
     try {
-        await api('admin', { conAccesso: true, dati });
+        const risposta = await api('admin', { conAccesso: true, dati });
         const testi = {
-            crea_medico: 'Medico aggiunto', crea_prestazione: 'Prestazione aggiunta', crea_hub: 'Hub aggiunto',
+            crea_medico: 'Medico aggiunto', crea_prestazione: 'Prestazione aggiunta', crea_hub: `Hub aggiunto con il codice ${risposta?.codice || ''}`,
             invita_utente: 'Utenza creata: l\'invito è stato inviato via email', imposta_impostazioni: 'Impostazioni salvate', aggiorna_hub: 'Hub aggiornato',
         };
         if (azione === 'imposta_impostazioni') st.ticket = Math.round(Number(dati.ticket_euro) * 100);

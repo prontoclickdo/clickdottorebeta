@@ -354,6 +354,35 @@ async function impostazione(chiave: string, predefinito = ""): Promise<string> {
 // Sono aderenti gli hub attivi, con abbonamento valido e conto Stripe pronto a ricevere i ticket.
 const normCitta = (v: unknown) => String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
   .replace(/\([^)]*\)/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
+// Sigla della provincia di un comune (elenco ufficiale dei comuni ospitato sul sito)
+let elencoComuni: { nome: string; sigla: string }[] | null = null;
+async function siglaProvinciaDiCitta(citta: string): Promise<string> {
+  if (!elencoComuni) {
+    const r = await fetch(`${SITE}/vendor/comuni/comuni.json?v=1`);
+    if (!r.ok) throw new HttpError(503, "Elenco dei comuni non disponibile, riprova tra poco");
+    elencoComuni = ((await r.json()) as R[]).map((c) => ({ nome: normCitta(c.nome), sigla: String(c.sigla).toUpperCase() }));
+  }
+  const sigle = new Set(elencoComuni.map((c) => c.sigla));
+  const indicata = citta.match(/\(\s*([A-Za-z]{2})\s*\)/)?.[1]?.toUpperCase();
+  if (indicata) {
+    if (!sigle.has(indicata)) throw new HttpError(400, `La sigla di provincia «${indicata}» non esiste`);
+    return indicata;
+  }
+  const trovate = [...new Set(elencoComuni.filter((c) => c.nome === normCitta(citta)).map((c) => c.sigla))];
+  if (!trovate.length) throw new HttpError(400, "Comune non trovato: scrivi la città come nell'elenco ufficiale, es. Matera (MT)");
+  if (trovate.length > 1) throw new HttpError(400, `Ci sono più comuni con questo nome (${trovate.join(", ")}): indica la provincia, es. ${citta} (${trovate[0]})`);
+  return trovate[0];
+}
+
+// Codice dell'hub: HB-<provincia>-<numero> per le strutture, MHB-<provincia>-<numero> per i medici che fanno da hub
+// (numero progressivo per tipo e provincia, es. HB-MT-001)
+async function nuovoCodiceHub(tipo: string, citta: string): Promise<string> {
+  const prefisso = `${tipo === "medico" ? "MHB" : "HB"}-${await siglaProvinciaDiCitta(citta)}-`;
+  const { data } = await db.from("hub").select("codice").like("codice", `${prefisso}%`);
+  const usati = (data ?? []).map((h: R) => parseInt(String(h.codice).slice(prefisso.length), 10)).filter(Number.isFinite);
+  return `${prefisso}${String(Math.max(0, ...usati) + 1).padStart(3, "0")}`;
+}
+
 function distanzaKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
   const r = Math.PI / 180;
   const h = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lng - a.lng) * r / 2) ** 2;
@@ -833,7 +862,8 @@ async function richiestaOnline(req: Request) {
   if (!hub && quota > 0) {
     throw new HttpError(503, "Le prenotazioni online per questo medico non sono ancora attive: nessun hub della zona ha completato l'adesione. Riprova tra qualche giorno.");
   }
-  const { data: codice, error: errCodice } = await db.rpc("genera_codice", { p_canale: "online", p_hub_codice: null });
+  // il codice della prenotazione comincia con quello dell'hub che la prende in carico (es. HB-MT-001-2026-7K3P9Q)
+  const { data: codice, error: errCodice } = await db.rpc("genera_codice", { p_canale: "online", p_hub_codice: hub?.codice ?? null });
   if (errCodice || !codice) throw new HttpError(500, "Impossibile generare il codice");
 
   const { data: pren, error } = await db.from("prenotazioni").insert({
@@ -1358,19 +1388,20 @@ async function admin(req: Request) {
 
   switch (azione) {
     case "crea_hub": {
+      const tipo = body.tipo === "medico" ? "medico" : "struttura";
+      const citta = testo(body.citta, "città", 80);
       const riga = {
-        tipo: body.tipo === "medico" ? "medico" : "struttura",
+        tipo,
         nome: testo(body.nome, "nome", 120),
-        codice: testo(body.codice, "codice hub", 10).toUpperCase(),
-        citta: testo(body.citta, "città", 80, false) || null,
+        codice: await nuovoCodiceHub(tipo, citta),
+        citta: citta.replace(/\(\s*[A-Za-z]{2}\s*\)/, "").trim(),
         indirizzo: testo(body.indirizzo, "indirizzo", 160, false) || null,
         email: testo(body.email, "email", 120, false) || null,
         telefono: testo(body.telefono, "telefono", 30, false) || null,
       };
-      if (!/^[A-Z0-9]{3,10}$/.test(riga.codice)) throw new HttpError(400, "Codice hub: da 3 a 10 lettere maiuscole o cifre");
       const pos = coordinateManuali(body.coordinate) ?? await geolocalizza(riga.indirizzo, riga.citta);
       const { data, error } = await db.from("hub").insert({ ...riga, lat: pos?.lat ?? null, lng: pos?.lng ?? null }).select().single();
-      if (error) throw new HttpError(409, error.code === "23505" ? "Codice hub già usato" : "Impossibile creare l'hub");
+      if (error) throw new HttpError(409, error.code === "23505" ? "Codice hub appena assegnato a un altro hub: riprova" : "Impossibile creare l'hub");
       await registra(io.id, "crea_hub", null, { id: data.id });
       return json(req, data);
     }
