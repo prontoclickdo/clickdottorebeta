@@ -95,6 +95,8 @@
         $('hai-cercato').textContent = [q, dove].filter(Boolean).join(' • ') || 'tutti i medici';
         document.title = `${q || dove ? [q, dove].filter(Boolean).join(' a ') : 'Tutti i medici'} – Click Dottore`;
         window.cercaMedici(q, dove);
+        // ricordata per il "Torna alla ricerca" della prenotazione, anche dopo accesso o registrazione (vale 24 ore)
+        try { localStorage.setItem('cd_ultima_ricerca', JSON.stringify({ url: location.pathname + location.search, il: Date.now() })); } catch (_) { /* storage non disponibile */ }
 
         $('form-cerca').addEventListener('submit', (e) => {
             e.preventDefault();
