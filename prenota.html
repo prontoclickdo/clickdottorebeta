@@ -44,7 +44,7 @@
         </div>
     </header>
     <main class="flex-grow w-full max-w-3xl mx-auto px-4 sm:px-6 py-8">
-        <a id="torna-ricerca" data-torna-ricerca href="/" class="no-print inline-flex items-center gap-2 text-sm font-semibold text-skybrand-600 hover:text-skybrand-700 mb-5"><i class="fa-solid fa-arrow-left"></i> Torna alla ricerca</a>
+        <a id="torna-ricerca" data-torna-ricerca href="/" class="no-print inline-flex items-center gap-2 text-sm font-semibold text-skybrand-600 hover:text-skybrand-700 mb-5"><i class="fa-solid fa-arrow-left"></i> <span id="torna-ricerca-testo">Torna alla ricerca</span></a>
 
         <div id="caricamento" class="bg-white border border-slate-200 rounded-2xl p-10 text-center text-slate-500 text-sm"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Caricamento...</div>
         <div id="non-trovato" hidden class="bg-white border border-slate-200 rounded-2xl p-10 text-center">
@@ -181,6 +181,7 @@
             document.querySelectorAll('[data-torna-ricerca]').forEach((a) => {
                 a.href = ultima;
                 a.addEventListener('click', (e) => {
+                    if (!document.getElementById('riepilogo').hidden) return;   // dal riepilogo si torna ai dati (vedi sotto)
                     if (dalRisultati && history.length > 1) { e.preventDefault(); history.back(); }
                 });
             });
@@ -485,11 +486,30 @@
             ].join('');
             form.hidden = true;
             $('riepilogo').hidden = false;
+            $('torna-ricerca-testo').textContent = 'Torna ai tuoi dati';
+            // il riepilogo è un passo della cronologia: "indietro" del browser riporta al modulo compilato
+            if (history.state?.passo !== 'riepilogo') history.pushState({ passo: 'riepilogo' }, '');
             messaggio($('errori-invio'), '');
             window.scrollTo({ top: 0, behavior: 'smooth' });
         });
 
-        $('btn-modifica').addEventListener('click', () => { $('riepilogo').hidden = true; $('modulo').hidden = false; });
+        // dal riepilogo si torna al modulo con tutti i dati e i consensi già inseriti
+        function tornaAlModulo() {
+            if ($('riepilogo').hidden) return;
+            $('riepilogo').hidden = true;
+            $('modulo').hidden = false;
+            $('torna-ricerca-testo').textContent = 'Torna alla ricerca';
+            const consensi = $('modulo').consenso_privacy;
+            (consensi?.closest('section') || $('modulo')).scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        const indietroDalRiepilogo = () => (history.state?.passo === 'riepilogo' ? history.back() : tornaAlModulo());
+        window.addEventListener('popstate', () => { if (history.state?.passo !== 'riepilogo') tornaAlModulo(); });
+        $('btn-modifica').addEventListener('click', indietroDalRiepilogo);
+        $('torna-ricerca').addEventListener('click', (e) => {
+            if ($('riepilogo').hidden) return;
+            e.preventDefault();
+            indietroDalRiepilogo();
+        });
 
         $('btn-invia').addEventListener('click', async () => {
             const btn = $('btn-invia');
@@ -500,6 +520,7 @@
                 $('codice-inviato').textContent = r.codice;
                 $('riepilogo').hidden = true;
                 $('inviata').hidden = false;
+                $('torna-ricerca-testo').textContent = 'Torna alla ricerca';
                 window.scrollTo({ top: 0, behavior: 'smooth' });
             } catch (err) {
                 $('errori-invio').hidden = false;
@@ -509,6 +530,7 @@
                 if (/orario/i.test(err.message) && prestazioneId) {
                     // l'orario è stato preso da altri: torno alla scelta con gli orari aggiornati
                     $('riepilogo').hidden = true; $('modulo').hidden = false;
+                    $('torna-ricerca-testo').textContent = 'Torna alla ricerca';
                     $('errori-modulo').hidden = false; messaggio($('errori-modulo'), err.message);
                     scegliPrestazione(prestazioneId);
                 }
