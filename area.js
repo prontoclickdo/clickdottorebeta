@@ -589,6 +589,7 @@ function disegnaEsitoNuova() {
                 <div><dt class="text-xs text-slate-500">Medico</dt><dd class="font-medium text-slate-900">${e.medico?.genere === 'F' ? 'Dott.ssa' : e.medico?.genere === 'A' && e.medico?.titolo ? e.medico.titolo : 'Dott.'} ${esc(e.medico?.nome)} ${esc(e.medico?.cognome)}</dd></div>
                 <div><dt class="text-xs text-slate-500">Prestazione</dt><dd class="font-medium text-slate-900">${esc(e.prestazione?.nome)}</dd></div>
                 <div><dt class="text-xs text-slate-500">Data e ora</dt><dd class="font-medium text-slate-900">${esc(quando(e.inizio))}</dd></div>
+                <div><dt class="text-xs text-slate-500">Da pagare al medico alla visita</dt><dd class="font-medium text-slate-900">${e.prestazione?.prezzo_visita_cents != null ? euro(Math.max(0, e.prestazione.prezzo_visita_cents - (ticketDi(e.prestazione.prezzo_visita_cents, st.ticket) || 0))) : 'da concordare con il medico'}</dd></div>
                 <div><dt class="text-xs text-slate-500">Ticket</dt><dd class="font-medium text-slate-900">${ticketDi(e.prestazione?.prezzo_visita_cents, st.ticket) ? `${euro(ticketDi(e.prestazione?.prezzo_visita_cents, st.ticket))} da incassare` : 'nessun ticket'}</dd></div>
             </dl>
             <div class="no-print flex flex-col sm:flex-row gap-3">
@@ -706,7 +707,7 @@ function listino(medico, prest) {
             <div data-voce="${esc(nome)}" class="grid grid-cols-12 gap-2 items-center py-2.5">
                 <label class="col-span-12 sm:col-span-6 flex items-start gap-2.5 text-sm text-slate-800 cursor-pointer">
                     <input type="checkbox" data-offerta ${offerta ? 'checked' : ''} class="mt-0.5 w-4 h-4 shrink-0"><span>${esc(nome)}</span></label>
-                <label class="col-span-6 sm:col-span-3 flex items-center gap-1.5"><input data-prezzo type="number" min="0" step="0.01" value="${p?.prezzo_visita_cents != null ? (p.prezzo_visita_cents / 100).toFixed(2) : ''}" placeholder="Tariffa" class="${classeCampo} !py-2"><span class="text-xs text-slate-500">€</span></label>
+                <label class="col-span-6 sm:col-span-3 flex items-center gap-1.5"><input data-prezzo type="number" min="${(st.ticket / 100).toFixed(2)}" step="0.01" value="${p?.prezzo_visita_cents != null ? (p.prezzo_visita_cents / 100).toFixed(2) : ''}" placeholder="Tariffa" class="${classeCampo} !py-2"><span class="text-xs text-slate-500">€</span></label>
                 <label class="col-span-6 sm:col-span-3 flex items-center gap-1.5"><input data-durata type="number" min="5" max="480" step="5" value="${p?.durata_minuti || durataBase}" class="${classeCampo} !py-2"><span class="text-xs text-slate-500">min</span></label>
             </div>`;
     }).join('');
@@ -766,7 +767,7 @@ function disegnaTariffe() {
                 <label class="block sm:col-span-6"><span class="block text-xs font-semibold text-slate-600 mb-1">Descrizione (facoltativa)</span>
                     <input name="descrizione" maxlength="300" value="${esc(p?.descrizione || '')}" class="${classeCampo}"></label>
                 <label class="block sm:col-span-2"><span class="block text-xs font-semibold text-slate-600 mb-1">Tariffa della visita (€)</span>
-                    <input name="prezzo_euro" type="number" min="0" step="0.01" value="${p?.prezzo_visita_cents != null ? (p.prezzo_visita_cents / 100).toFixed(2) : ''}" class="${classeCampo}" placeholder="Es. 100"></label>
+                    <input name="prezzo_euro" type="number" min="${(st.ticket / 100).toFixed(2)}" step="0.01" value="${p?.prezzo_visita_cents != null ? (p.prezzo_visita_cents / 100).toFixed(2) : ''}" class="${classeCampo}" placeholder="Es. 100"></label>
                 <label class="block sm:col-span-2"><span class="block text-xs font-semibold text-slate-600 mb-1">Durata (minuti)</span>
                     <input name="durata_minuti" type="number" min="5" max="480" step="5" required value="${p?.durata_minuti || 30}" class="${classeCampo}"></label>
                 <label class="flex items-center gap-2 sm:col-span-2 sm:pt-6 text-sm text-slate-700"><input type="checkbox" name="attivo" ${!p || p.attivo ? 'checked' : ''} class="w-4 h-4"> Prenotabile</label>
@@ -778,7 +779,7 @@ function disegnaTariffe() {
         <div class="grid grid-cols-1 lg:grid-cols-5 gap-5">
             <div class="lg:col-span-3 space-y-4">
                 ${listino(medico, tutte)}
-                <p class="text-sm text-slate-500">La tariffa è il costo della visita che il paziente paga a te. Il ticket di prenotazione è separato e va all'hub.</p>
+                <p class="text-sm text-slate-500">La tariffa che indichi è il prezzo totale della prestazione e comprende il ticket di prenotazione (${euro(st.ticket)}), che va all'hub: al momento della visita il paziente paga a te la differenza. Per questo la tariffa non può essere inferiore al ticket.</p>
                 ${prest.length ? `<h2 class="font-bold text-slate-900 pt-2">Altre prestazioni</h2>${prest.map(modulo).join('')}` : ''}
             </div>
             <div class="lg:col-span-2 space-y-5">
@@ -1038,7 +1039,7 @@ function disegnaImpostazioni() {
         <form data-admin="imposta_impostazioni" class="${card} space-y-4 max-w-lg">
             <div>
                 <h2 class="font-bold text-slate-900">Ticket di prenotazione</h2>
-                <p class="text-sm text-slate-500">Importo pagato dal paziente per ogni prenotazione, sia online sia tramite hub. Il ticket va per intero all'hub di riferimento: Click Dottore percepisce solo gli abbonamenti.</p>
+                <p class="text-sm text-slate-500">Importo pagato dal paziente per ogni prenotazione, sia online sia tramite hub. È compreso nelle tariffe dei medici, che non possono essere inferiori: se lo aumenti, le tariffe più basse andranno aggiornate. Il ticket va per intero all'hub di riferimento: Click Dottore percepisce solo gli abbonamenti.</p>
             </div>
             <label class="block"><span class="block text-xs font-semibold text-slate-600 mb-1">Importo del ticket (€)</span>
                 <input name="ticket_euro" type="number" min="0.5" max="100" step="0.01" value="${esc(((Number(i.ticket_cents ?? 1000)) / 100).toFixed(2))}" required class="${classeCampo}"></label>

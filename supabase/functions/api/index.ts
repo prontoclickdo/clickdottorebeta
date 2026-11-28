@@ -1186,6 +1186,8 @@ async function gestioneMedico(req: Request) {
       if (body.prezzo_euro !== undefined && body.prezzo_euro !== null && String(body.prezzo_euro).trim() !== "") {
         prezzo = Math.round(Number(String(body.prezzo_euro).replace(",", ".")) * 100);
         if (!Number.isFinite(prezzo) || prezzo < 0 || prezzo > 10000000) throw new HttpError(400, "Tariffa non valida");
+        const minimo = await ticketCents();
+        if (prezzo < minimo) throw new HttpError(400, `La tariffa comprende il ticket di prenotazione: non può essere inferiore a ${euro(minimo)}`);
       }
       const riga = {
         nome: testo(body.nome, "nome della prestazione", 120),
@@ -1210,6 +1212,7 @@ async function gestioneMedico(req: Request) {
       const { data: esistenti } = await db.from("prestazioni").select("id, nome, attivo").eq("medico_id", medicoId);
       const perNome = new Map<string, R>((esistenti ?? []).map((p: R) => [String(p.nome).trim().toLowerCase(), p]));
       // prima controllo tutto, poi salvo: niente listini salvati a metà
+      const minimo = await ticketCents();
       const righe = voci.map((v: R) => {
         const nome = testo(v?.nome, "nome della prestazione", 120);
         const offerta = v?.offerta === true;
@@ -1220,6 +1223,7 @@ async function gestioneMedico(req: Request) {
         if (!grezzo) throw new HttpError(400, `Indica la tariffa di «${nome}»`);
         const prezzo = Math.round(Number(grezzo) * 100);
         if (!Number.isFinite(prezzo) || prezzo < 0 || prezzo > 10000000) throw new HttpError(400, `Tariffa non valida per «${nome}»`);
+        if (prezzo < minimo) throw new HttpError(400, `La tariffa di «${nome}» comprende il ticket di prenotazione: non può essere inferiore a ${euro(minimo)}`);
         return { nome, offerta, prezzo, durata };
       });
       let attivate = 0;
