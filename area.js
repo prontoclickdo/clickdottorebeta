@@ -778,7 +778,7 @@ function disegnaTariffe() {
         <div class="grid grid-cols-1 lg:grid-cols-5 gap-5">
             <div class="lg:col-span-3 space-y-4">
                 ${listino(medico, tutte)}
-                <p class="text-sm text-slate-500">La tariffa è il costo della visita che il paziente paga a te. Il ticket di prenotazione (${euro(st.ticket)}, uguale per ogni prestazione) è separato e va all'hub.</p>
+                <p class="text-sm text-slate-500">La tariffa è il costo della visita che il paziente paga a te. Il ticket di prenotazione è separato e va all'hub.</p>
                 ${prest.length ? `<h2 class="font-bold text-slate-900 pt-2">Altre prestazioni</h2>${prest.map(modulo).join('')}` : ''}
             </div>
             <div class="lg:col-span-2 space-y-5">
@@ -1038,7 +1038,7 @@ function disegnaImpostazioni() {
         <form data-admin="imposta_impostazioni" class="${card} space-y-4 max-w-lg">
             <div>
                 <h2 class="font-bold text-slate-900">Ticket di prenotazione</h2>
-                <p class="text-sm text-slate-500">Importo fisso pagato dal paziente per ogni prenotazione, uguale per tutte le prestazioni qualunque sia la tariffa, sia online sia tramite hub. Se lo cambi, aggiorna anche l'importo indicato nei Termini del servizio (punto 6) e nella pagina principale. Il ticket va per intero all'hub di riferimento: Click Dottore percepisce solo gli abbonamenti.</p>
+                <p class="text-sm text-slate-500">Importo pagato dal paziente per ogni prenotazione, sia online sia tramite hub. Il ticket va per intero all'hub di riferimento: Click Dottore percepisce solo gli abbonamenti.</p>
             </div>
             <label class="block"><span class="block text-xs font-semibold text-slate-600 mb-1">Importo del ticket (€)</span>
                 <input name="ticket_euro" type="number" min="0.5" max="100" step="0.01" value="${esc(((Number(i.ticket_cents ?? 1000)) / 100).toFixed(2))}" required class="${classeCampo}"></label>
@@ -1183,7 +1183,7 @@ function disegnaIncassi() {
             <div class="${card} space-y-3">
                 <h2 class="font-bold text-slate-900">Conto Stripe per i ticket</h2>
                 ${stato}
-                <p class="text-xs text-slate-500">Il ticket (${euro(st.ticket)} per ogni prenotazione) delle prenotazioni online dei medici della tua città, o di cui sei l'hub più vicino, si paga direttamente sul tuo conto Stripe. Le commissioni di Stripe sono a carico del conto che incassa; i rimborsi dovuti al paziente partono in automatico dallo stesso conto.</p>
+                <p class="text-xs text-slate-500">Il ticket delle prenotazioni online dei medici della tua città, o di cui sei l'hub più vicino, si paga direttamente sul tuo conto Stripe. Le commissioni di Stripe sono a carico del conto che incassa; i rimborsi dovuti al paziente partono in automatico dallo stesso conto.</p>
             </div>
             <div class="${card} space-y-3">
                 <h2 class="font-bold text-slate-900">Ticket incassati</h2>

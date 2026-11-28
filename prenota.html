@@ -222,7 +222,7 @@
                 // Medico con abbonamento sospeso: prestazioni visibili, prenotazioni bloccate per tutti.
                 const tornaA = (pid) => `prenota.html?medico=${encodeURIComponent(medicoId)}${pid ? `&prestazione=${encodeURIComponent(pid)}` : ''}`;
                 const ordinate = [...pr].sort((a, b) => (/visita/i.test(b.nome) - /visita/i.test(a.nome)) || a.nome.localeCompare(b.nome, 'it'));
-                $('listino-nota').textContent = `Prezzi stabiliti dal medico, da pagare al medico. Per prenotare si aggiunge un ticket di prenotazione fisso di ${euro(importoTicket)}, uguale per ogni prestazione, incassato dall'hub e da pagare solo dopo la conferma del medico: sostiene l'assistenza degli hub aderenti, che gestiscono prenotazioni, eventuali spostamenti di orario o giorno e altre necessità.`;
+                $('listino-nota').textContent = `Prezzi stabiliti dal medico, da pagare al medico.`;
                 $('anteprima-prestazioni').innerHTML = ordinate.map((p) => `
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 py-3">
                         <div class="min-w-0">
