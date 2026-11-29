@@ -322,7 +322,8 @@ function layoutEmail(titolo: string, corpo: string): string {
 </td></tr></table></body></html>`;
 }
 
-// codice definitivo (es. HB-MT-001-2026-7F3K9Q, stessa forma del provvisorio); se sostituisce quello provvisorio della richiesta lo si indica
+// codice della prenotazione (es. HB-MT-001-2026-7F3K9Q): unico dalla richiesta al pagamento; la nota sul codice sostituito
+// resta solo per le vecchie prenotazioni che avevano un codice provvisorio diverso
 function boxCodice(codice: string, provvisorio?: string | null): string {
   const nota = provvisorio && provvisorio !== codice
     ? `<br><span style="font-size:12px;color:#64748b">Sostituisce il codice provvisorio ${esc(provvisorio)}</span>` : "";
