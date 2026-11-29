@@ -1402,6 +1402,28 @@ document.addEventListener('click', async (e) => {
     }
     if (t.hasAttribute('data-collega-stripe')) return collegaStripe(t);
     if (t.hasAttribute('data-salva-metodi')) return salvaMetodiHub(t);
+    // conferma della visita in due passaggi, per evitare conferme fatte per errore
+    if (t.dataset.azione === 'conferma' && !t.dataset.sicuro) {
+        const box = document.createElement('div');
+        box.dataset.boxConferma = '';
+        box.className = 'rounded-xl border border-amber-200 bg-amber-50 p-3.5 space-y-3';
+        box.innerHTML = `
+            <p class="text-sm font-semibold text-amber-900"><i class="fa-solid fa-circle-question mr-1.5"></i>Sei sicuro di voler confermare?</p>
+            <div class="grid grid-cols-2 gap-2">
+                <button type="button" data-azione="conferma" data-sicuro="1" class="${btnPrimario} w-full"><i class="fa-solid fa-check mr-1"></i> Sì, conferma</button>
+                <button type="button" data-annulla-conferma class="${btnSecondario} w-full">No, torna indietro</button>
+            </div>`;
+        t.hidden = true;
+        t.after(box);
+        box.querySelector('[data-sicuro]').focus();
+        return;
+    }
+    if (t.hasAttribute('data-annulla-conferma')) {
+        const box = t.closest('[data-box-conferma]');
+        box.previousElementSibling.hidden = false;
+        box.remove();
+        return;
+    }
     if (t.dataset.azione) {
         const corpo = $('pannello-corpo');
         const extra = {};
