@@ -53,3 +53,51 @@
 
     window.PCDTheme = { get: current };
 })();
+
+/*
+ * Posizione nella pagina dopo F5 o "indietro".
+ * Molte pagine costruiscono parte del contenuto dopo il caricamento (risultati, elenchi, area personale):
+ * il browser disegnerebbe per un attimo la parte alta prima di tornare dove si era, oppure resterebbe in alto.
+ * Qui la posizione viene ricordata quando si lascia la pagina; ricaricando o tornando indietro la pagina resta
+ * nascosta finché il contenuto non è abbastanza lungo da riportarla esattamente dov'era (al massimo 1,5 secondi),
+ * poi compare direttamente in quel punto. Aprendo la pagina da un link si parte sempre dall'alto.
+ */
+(function () {
+    'use strict';
+    var root = document.documentElement;
+    var chiave = 'cd_scroll_' + location.pathname + location.search;
+    try {
+        if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+        addEventListener('pagehide', function () {
+            try { sessionStorage.setItem(chiave, String(Math.round(window.scrollY))); } catch (e) { /* memoria piena */ }
+        });
+        var nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+        var arrivo = nav ? nav.type : '';
+        var y = Number(sessionStorage.getItem(chiave) || 0);
+        if (!(arrivo === 'reload' || arrivo === 'back_forward') || !(y > 0) || location.hash) return;
+
+        var stile = document.createElement('style');
+        stile.textContent = 'html.ripristino body{visibility:hidden}';
+        document.head.appendChild(stile);
+        root.classList.add('ripristino');
+        var inizio = Date.now();
+        var fatto = false;
+        var mostra = function () {
+            if (fatto) return;
+            fatto = true;
+            var massimo = Math.max(0, root.scrollHeight - window.innerHeight);
+            window.scrollTo({ top: Math.min(y, massimo), behavior: 'instant' });
+            root.classList.remove('ripristino');
+        };
+        var prova = function () {
+            if (fatto) return;
+            var pronta = document.readyState !== 'loading' && root.scrollHeight - window.innerHeight >= y;
+            if (pronta || Date.now() - inizio > 1500) mostra();
+            else requestAnimationFrame(prova);
+        };
+        requestAnimationFrame(prova);
+        setTimeout(mostra, 1600);   // in ogni caso la pagina compare
+    } catch (e) {
+        root.classList.remove('ripristino');
+    }
+})();
