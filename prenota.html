@@ -187,7 +187,7 @@
             });
         })();
         const $ = (id) => document.getElementById(id);
-        let hubs = [], hubScelto = null, hubFisso = false, luogoPaziente = null;
+        let hubs = [], hubScelto = null, luogoPaziente = null;
         let medico, prestazioni = [], importoTicket = 1000, paziente = null, prestazioneId = null, slotScelto = null, richiesta = null;
         const torna = `prenota.html?medico=${medicoId}`;
 
@@ -307,7 +307,7 @@
 
 
         // ---------------- Hub di riferimento ----------------
-        // Se il medico fa anche da hub, l'hub è il suo; altrimenti il paziente sceglie,
+        // Il paziente sceglie sempre l'hub (anche se il medico fa a sua volta da hub, il suo studio è solo una delle opzioni),
         // con il suggerimento dell'hub del suo comune o del più vicino.
         const normalizza = (v) => String(v || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
             .replace(/\([^)]*\)/g, ' ').replace(/['’`´.\-]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -355,14 +355,6 @@
 
         function disegnaHub(suggerisci = true) {
             const el = $('hub-scelta');
-            if (hubFisso) {
-                const h = hubs.find((x) => x.id === hubScelto);
-                el.innerHTML = `<div class="rounded-xl border border-skybrand-200 bg-skybrand-50 p-4 text-sm text-slate-700">
-                    <div class="font-semibold text-slate-900"><i class="fa-solid fa-hospital mr-1.5 text-skybrand-600"></i>${esc(h?.nome || 'Studio del medico')}</div>
-                    <div class="text-xs text-slate-500 mt-0.5">${esc([h?.indirizzo, h?.citta].filter(Boolean).join(', '))}</div>
-                    <p class="mt-2">${medico.genere === 'F' ? 'La Dott.ssa' : medico.genere === 'A' && medico.titolo ? medico.titolo : 'Il Dott.'} ${esc(medico.cognome)} fa anche da hub: la prenotazione e il ticket sono gestiti direttamente dal suo studio.</p></div>`;
-                return;
-            }
             if (!hubs.length) {
                 el.innerHTML = '<p class="text-sm text-slate-500">Al momento nessun hub può gestire prenotazioni online: riprova tra qualche giorno.</p>';
                 return;
@@ -379,7 +371,7 @@
                 <div class="space-y-2">${ordinati.map((h, i) => `
                     <label class="flex items-start gap-3 p-3.5 rounded-xl border ${h.id === hubScelto ? 'border-skybrand-400 bg-skybrand-50/50' : 'border-slate-200'} hover:border-skybrand-300 cursor-pointer transition">
                         <input type="radio" name="hub_scelto" value="${esc(h.id)}" ${h.id === hubScelto ? 'checked' : ''} class="mt-1 w-4 h-4 shrink-0">
-                        <span class="min-w-0 flex-1"><span class="block font-semibold text-slate-900">${esc(h.nome)} <span class="ml-1 text-xs font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full">${h.tipo === 'medico' ? 'Medico+hub' : 'Hub'}</span>${i === 0 ? ` <span class="ml-1 text-xs font-semibold text-skybrand-700 bg-skybrand-50 border border-skybrand-200 px-2 py-0.5 rounded-full">Suggerito ${h.stesso ? 'nel tuo comune' : etichetta}</span>` : ''}</span>
+                        <span class="min-w-0 flex-1"><span class="block font-semibold text-slate-900">${esc(h.nome)} <span class="ml-1 text-xs font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full">${h.tipo === 'medico' ? 'Medico+hub' : 'Hub'}</span>${h.id === medico.hub_proprio ? ' <span class="ml-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">Studio del medico che prenoti</span>' : ''}${i === 0 ? ` <span class="ml-1 text-xs font-semibold text-skybrand-700 bg-skybrand-50 border border-skybrand-200 px-2 py-0.5 rounded-full">Suggerito ${h.stesso ? 'nel tuo comune' : etichetta}</span>` : ''}</span>
                         <span class="block text-xs text-slate-500 mt-0.5">${esc([h.indirizzo, h.citta].filter(Boolean).join(', '))}${h.km != null ? ` · ${h.km < 1 ? 'meno di 1' : Math.round(h.km)} km` : ''}</span></span>
                     </label>`).join('')}</div>`;
         }
@@ -410,10 +402,6 @@
         async function avviaSceltaHub() {
             const { data: elenco } = await supabase.from('hub_prenotabili').select('*').order('nome');
             hubs = (elenco || []).map((h) => ({ ...h, lat: h.lat != null ? Number(h.lat) : null, lng: h.lng != null ? Number(h.lng) : null }));
-            if (medico.hub_proprio && hubs.some((h) => h.id === medico.hub_proprio)) {
-                hubFisso = true; hubScelto = medico.hub_proprio;
-                return disegnaHub();
-            }
             // comune ricordato dall'ultima prenotazione del paziente
             if (paziente?.citta) {
                 const nome = String(paziente.citta).replace(/\s*\([^)]*\)\s*$/, '').trim();
@@ -457,7 +445,7 @@
             if (!prestazioneId) errori.push('Scegli la prestazione');
             else if (!slotScelto) errori.push('Scegli giorno e ora della visita');
             errori.push(...erroriPaziente(dati));
-            if (!hubFisso && !hubScelto) errori.push(hubs.length ? 'Scegli l\'hub o il medico+hub che seguirà la tua prenotazione' : 'Al momento nessun hub può gestire prenotazioni online: riprova tra qualche giorno');
+            if (!hubScelto) errori.push(hubs.length ? 'Scegli l\'hub o il medico+hub che seguirà la tua prenotazione' : 'Al momento nessun hub può gestire prenotazioni online: riprova tra qualche giorno');
             if (!form.consenso_privacy.checked || !form.consenso_dati_sanitari.checked) errori.push('Per prenotare servono entrambi i consensi');
             if (errori.length) { $('errori-modulo').hidden = false; messaggio($('errori-modulo'), errori); return; }
             $('errori-modulo').hidden = true;
@@ -466,7 +454,7 @@
             if (hubs.length && !hubR) { $('errori-modulo').hidden = false; messaggio($('errori-modulo'), ['Scegli l\'hub di riferimento']); return; }
             richiesta = {
                 prestazione_id: prestazioneId, inizio: slotScelto, paziente: dati, note, consenso_privacy: true, consenso_dati_sanitari: true, sito: form.sito.value,
-                hub_id: hubFisso ? undefined : (hubScelto || undefined), citta_paziente: luogoPaziente?.etichetta || undefined,
+                hub_id: hubScelto || undefined, citta_paziente: luogoPaziente?.etichetta || undefined,
             };
             const pr = prestazioni.find((p) => p.id === prestazioneId);
             const riga = (k, v) => `<div><dt class="text-xs text-slate-500">${k}</dt><dd class="font-medium text-slate-900 break-words">${esc(v)}</dd></div>`;

@@ -849,17 +849,15 @@ async function richiestaOnline(req: Request) {
   const slot = await verificaSlot(prestazione_id, body.inizio);
   const quota = await ticketPrestazione(prestazione_id);
   // hub che gestisce la richiesta e incassa il ticket (obbligatorio: il codice della prenotazione comincia con il suo):
-  // quello del medico, se il medico fa anche da hub; altrimenti l'hub o il medico+hub scelto dal paziente
-  let hub = await hubProprioDelMedico(slot.medico_id);
-  if (!hub) {
-    if (!(await hubIdonei()).length) {
-      throw new HttpError(503, "Le prenotazioni online non sono ancora attive: nessun hub ha completato l'adesione. Riprova tra qualche giorno.");
-    }
-    if (!body.hub_id) throw new HttpError(400, "Scegli l'hub o il medico+hub che seguirà la tua prenotazione");
-    const scelto = uuid(body.hub_id, "hub");
-    hub = (await hubIdonei()).find((h) => h.id === scelto) ?? null;
-    if (!hub) throw new HttpError(409, "L'hub scelto non può più gestire prenotazioni online: scegline un altro");
+  // sempre quello scelto dal paziente, anche se il medico prenotato fa a sua volta da hub
+  const idonei = await hubIdonei();
+  if (!idonei.length) {
+    throw new HttpError(503, "Le prenotazioni online non sono ancora attive: nessun hub ha completato l'adesione. Riprova tra qualche giorno.");
   }
+  if (!body.hub_id) throw new HttpError(400, "Scegli l'hub o il medico+hub che seguirà la tua prenotazione");
+  const scelto = uuid(body.hub_id, "hub");
+  const hub = idonei.find((h) => h.id === scelto);
+  if (!hub) throw new HttpError(409, "L'hub scelto non può più gestire prenotazioni online: scegline un altro");
   const cittaPaziente = testo(body.citta_paziente, "comune", 80, false);
   if (cittaPaziente) await db.from("pazienti").update({ citta: cittaPaziente }).eq("id", paziente_id);
   // il codice della prenotazione comincia con quello dell'hub che la prende in carico (es. HB-MT-001-2026-7K3P9Q)
