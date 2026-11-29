@@ -809,8 +809,15 @@
             });
 
             // tornando alla home (da "Torna alla Home", "Torna alla ricerca" o dal tasto indietro)
-            // le caselle riportano l'ultima ricerca fatta nelle ultime 24 ore
+            // le caselle riportano l'ultima ricerca fatta nelle ultime 24 ore;
+            // ricaricando la pagina (F5) invece le caselle si svuotano e la ricerca ricordata si cancella
+            const ricarica = performance.getEntriesByType('navigation')[0]?.type === 'reload';
+            if (ricarica) {
+                try { localStorage.removeItem('cd_ultima_ricerca'); } catch (_) { /* storage non disponibile */ }
+                ['specialty-input', 'location-input'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = ''; });
+            }
             const ripristina = () => {
+                if (ricarica) return;
                 let r = null;
                 try { r = JSON.parse(localStorage.getItem('cd_ultima_ricerca') || 'null'); } catch (_) { /* storage non disponibile */ }
                 if (!r || !r.url || Date.now() - r.il > 864e5) return;
