@@ -6,7 +6,14 @@
         if (/(^|&)type=(invite|recovery)(&|$)/.test(location.hash.slice(1))) location.replace('imposta-password.html' + location.hash);
         // indirizzo pulito: clickdottore.it/ invece di clickdottore.it/index.html
         else if (/\/index\.html$/.test(location.pathname)) history.replaceState(null, '', location.pathname.replace(/index\.html$/, '') + location.search + location.hash);
+        // chi ha già fatto l'accesso vede subito "La mia area" (niente lampo di Accedi / Registrati ricaricando la pagina);
+        // la verifica vera della sessione arriva subito dopo dallo script in fondo alla pagina
+        try { if (localStorage.getItem('sb-awxrrjwzlqghkmsqgkpw-auth-token')) document.documentElement.classList.add('con-accesso'); } catch (_) { /* memoria non disponibile */ }
     </script>
+    <style>
+        html.con-accesso [data-ospite] { display: none !important; }
+        html.con-accesso [data-utente] { display: inline-flex !important; }
+    </style>
     <script src="cookie-consent.js?v=3"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -982,10 +989,9 @@
         // chi ha già effettuato l'accesso vede "La mia area" al posto di Accedi / Registrati
         import { supabase } from './app.js?v=9';
         const { data } = await supabase.auth.getSession();
-        if (data.session) {
-            document.querySelectorAll('[data-ospite]').forEach((el) => { el.hidden = true; });
-            document.querySelectorAll('[data-utente]').forEach((el) => { el.hidden = false; });
-        }
+        document.documentElement.classList.toggle('con-accesso', !!data.session);
+        document.querySelectorAll('[data-ospite]').forEach((el) => { el.hidden = !!data.session; });
+        document.querySelectorAll('[data-utente]').forEach((el) => { el.hidden = !data.session; });
     </script>
     <script>
         // Menu dell'intestazione: si nasconde scorrendo verso il basso e ricompare appena si risale (e sempre in cima).
