@@ -96,7 +96,9 @@ async function avvia() {
     else await caricaMedici();
     if (profilo.medico_id || profilo.hub_id) {
         await contaRichieste();
-        setInterval(controllaNuoveRichieste, 60000);
+        ascoltaPrenotazioni();
+        // rete di sicurezza se la connessione in tempo reale cade: controllo ogni 30 secondi e al ritorno sulla scheda
+        setInterval(controllaNuoveRichieste, 30000);
         document.addEventListener('visibilitychange', () => { if (!document.hidden) controllaNuoveRichieste(); });
     }
     if (st.daConfermare) st.filtro = 'da_confermare';
@@ -140,13 +142,34 @@ function disegnaAvvisoRichieste() {
     if (st.scheda) schede();
 }
 
-async function controllaNuoveRichieste() {
+async function controllaNuoveRichieste(forza = false) {
     const prima = st.daConfermare;
     await contaRichieste();
-    if (st.daConfermare !== prima && st.scheda === 'prenotazioni' && $('pannello').hidden) {
-        await caricaPrenotazioni();
-        disegnaPrenotazioni();
+    if ((forza || st.daConfermare !== prima) && $('pannello').hidden) {
+        if (st.scheda === 'prenotazioni') { await caricaPrenotazioni(); disegnaPrenotazioni(); }
+        else if (st.scheda === 'incassi') { await caricaPrenotazioni(); disegnaIncassi(); }
     }
+}
+
+// Aggiornamento in tempo reale: appena una prenotazione del medico o dell'hub viene creata, modificata o cancellata
+// (per esempio un paziente invia o ritira una richiesta) l'elenco si aggiorna da solo, senza ricaricare la pagina.
+// Il database manda solo le righe che l'utente può già vedere (stesse regole di accesso dell'elenco).
+let attesaAggiornamento = null;
+function ascoltaPrenotazioni() {
+    const aggiorna = () => {
+        clearTimeout(attesaAggiornamento);
+        attesaAggiornamento = setTimeout(() => controllaNuoveRichieste(true).catch(() => {}), 400);
+    };
+    const filtri = [];
+    if (st.io.medico_id) filtri.push(`medico_id=eq.${st.io.medico_id}`);
+    if (st.io.hub_id) filtri.push(`hub_id=eq.${st.io.hub_id}`);
+    let canale = supabase.channel(`prenotazioni-${st.io.id}`);
+    for (const filter of filtri) {
+        canale = canale.on('postgres_changes', { event: '*', schema: 'public', table: 'prenotazioni', filter }, aggiorna);
+    }
+    // le cancellazioni non portano i campi filtrati: si ascoltano a parte e si ricontrolla
+    canale = canale.on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'prenotazioni' }, aggiorna);
+    canale.subscribe();
 }
 
 function schede() {
