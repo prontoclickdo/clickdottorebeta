@@ -197,7 +197,7 @@ async function vai(scheda) {
         if (scheda === 'nuova') disegnaNuova();
         if (scheda === 'orari') { await caricaOrari(); disegnaOrari(); }
         if (scheda === 'tariffe') { await caricaMedici(); disegnaTariffe(); }
-        if (scheda === 'incassi') { await Promise.all([caricaStatoStripe(), caricaPrenotazioni()]); disegnaIncassi(); }
+        if (scheda === 'incassi') { await Promise.all([caricaStatoStripe(), caricaPrenotazioni(), caricaMetodiHub()]); disegnaIncassi(); }
         if (scheda === 'medici') { await Promise.all([caricaMedici(), caricaAbbonamenti(), caricaProfili()]); disegnaMedici(); }
         if (scheda === 'hub') { await Promise.all([caricaHub(), caricaAbbonamenti(), caricaProfili()]); disegnaHub(); }
         if (scheda === 'medicihub') { await Promise.all([caricaMedici(), caricaHub(), caricaAbbonamenti(), caricaProfili()]); disegnaMediciHub(); }
@@ -1170,6 +1170,32 @@ async function caricaStatoStripe() {
     }
 }
 
+// Modalità di pagamento del ticket accettate dall'hub
+const METODI_HUB = [
+    ['online', 'Carta online (Stripe)', 'Il paziente paga dalla sua area personale o dal bollettino. Attivo solo quando il conto Stripe è pronto.'],
+    ['pos', 'Carta o bancomat (POS) allo sportello', ''],
+    ['contanti', 'Contanti allo sportello', ''],
+    ['bonifico', 'Bonifico istantaneo', ''],
+];
+async function caricaMetodiHub() {
+    const { data } = await supabase.from('hub').select('metodi_pagamento').eq('id', st.io.hub_id).maybeSingle();
+    st.metodiHub = data?.metodi_pagamento?.length ? data.metodi_pagamento : ['online', 'pos', 'contanti'];
+}
+async function salvaMetodiHub(btn) {
+    const metodi = [...document.querySelectorAll('[data-metodo-hub]:checked')].map((c) => c.value);
+    if (!metodi.length) return avviso('Scegli almeno una modalità di pagamento');
+    btn.disabled = true;
+    try {
+        await api('metodi-pagamento-hub', { conAccesso: true, dati: { metodi } });
+        st.metodiHub = metodi;
+        avviso('Modalità di pagamento salvate: i pazienti vedranno solo queste', 'ok');
+    } catch (err) {
+        avviso(err.message);
+    } finally {
+        btn.disabled = false;
+    }
+}
+
 async function collegaStripe(btn) {
     const testo = btn.innerHTML;
     btn.disabled = true;
@@ -1217,6 +1243,18 @@ function disegnaIncassi() {
                     <div class="flex justify-between"><dt class="text-slate-500">Prenotazioni con ticket incassato</dt><dd class="font-medium">${incassate.length}</dd></div>
                 </dl>
                 <p class="text-xs text-slate-500">Click Dottore non trattiene nulla sui ticket: il tuo hub paga solo l'abbonamento mensile.</p>
+            </div>
+            <div class="${card} space-y-3 lg:col-span-2">
+                <h2 class="font-bold text-slate-900">Modalità di pagamento accettate</h2>
+                <p class="text-sm text-slate-600">Scegli come i pazienti possono pagarti il ticket. Nelle email e nella loro area personale vedranno solo le modalità che selezioni qui.</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    ${METODI_HUB.map(([v, nome, nota]) => `
+                    <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 bg-white cursor-pointer hover:border-skybrand-300 transition">
+                        <input type="checkbox" data-metodo-hub value="${v}" ${(st.metodiHub || []).includes(v) ? 'checked' : ''} class="mt-0.5 w-4 h-4 shrink-0">
+                        <span class="min-w-0"><span class="block text-sm font-semibold text-slate-900">${nome}</span>${nota ? `<span class="block text-xs text-slate-500 mt-0.5">${nota}${v === 'online' && !s.pronto ? ' <strong class="text-amber-700">Il tuo conto Stripe non è ancora pronto: finché non lo è, i pazienti non vedranno questa modalità.</strong>' : ''}</span>` : ''}</span>
+                    </label>`).join('')}
+                </div>
+                <button type="button" data-salva-metodi class="${btnPrimario}">Salva le modalità di pagamento</button>
             </div>
         </div>`;
 }
@@ -1363,6 +1401,7 @@ document.addEventListener('click', async (e) => {
         return azionePrenotazione('sposta', { inizio: st.nuovoOrario }, t);
     }
     if (t.hasAttribute('data-collega-stripe')) return collegaStripe(t);
+    if (t.hasAttribute('data-salva-metodi')) return salvaMetodiHub(t);
     if (t.dataset.azione) {
         const corpo = $('pannello-corpo');
         const extra = {};

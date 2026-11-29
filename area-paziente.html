@@ -225,7 +225,12 @@
                 const visita = p.visita_il
                     ? `<p class="mt-3 text-sm ${p.stato === 'confermata' ? 'text-emerald-800 bg-emerald-50 border-emerald-200' : 'text-slate-700 bg-slate-50 border-slate-200'} border rounded-xl px-3.5 py-2.5"><i class="fa-regular fa-calendar${p.stato === 'confermata' ? '-check' : ''} mr-1.5"></i><strong>${esc(quando(p.visita_il))}</strong>${p.stato === 'confermata' ? dove : ''}</p>` : '';
                 const hubP = hubPagamento.get(p.id);
+                // solo le modalità accettate dall'hub (online solo se il suo conto Stripe è pronto)
                 const online = !!hubP?.pagamento_online;
+                const NOMI_PRESENZA = { pos: 'con carta o bancomat (POS)', contanti: 'in contanti', bonifico: 'con bonifico istantaneo' };
+                const presenza = (hubP?.metodi_pagamento || ['pos', 'contanti']).filter((m) => NOMI_PRESENZA[m]).map((m) => NOMI_PRESENZA[m]);
+                const elencoPresenza = presenza.length <= 1 ? (presenza[0] || '') : `${presenza.slice(0, -1).join(', ')} oppure ${presenza[presenza.length - 1]}`;
+                const titoloPresenza = presenza.length === 1 && presenza[0].includes('bonifico') ? 'Bonifico istantaneo all\'hub' : 'Di persona presso l\'hub';
                 const luogoHub = hubP ? [hubP.indirizzo, hubP.citta].filter(Boolean).join(', ') : '';
                 const opzione = (valore, titolo, testo, attiva, scelta) => `
                     <label class="flex items-start gap-3 p-3 rounded-xl border ${attiva ? 'border-slate-200 bg-white cursor-pointer hover:border-skybrand-300' : 'border-slate-200 bg-white opacity-60 cursor-not-allowed'} transition">
@@ -236,20 +241,21 @@
                     <div data-pagamento class="mt-3 rounded-xl border border-skybrand-200 bg-skybrand-50 p-3.5 space-y-3">
                         <p class="text-sm text-slate-700">Il medico ha confermato. Paga il ticket di prenotazione entro <strong>${esc(quando(p.scadenza))}</strong>, altrimenti l'orario torna libero.<span class="block text-xs text-slate-500 mt-1">Il ticket è incassato dall'hub e sostiene la sua assistenza. È compreso nel prezzo della prestazione: al momento della visita paghi al medico solo la differenza.</span></p>
                         <div class="text-xs font-semibold text-slate-600 uppercase tracking-wider">Come vuoi pagare?</div>
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            ${opzione('online', '<i class="fa-solid fa-credit-card mr-1.5 text-skybrand-600"></i>Online con carta', online ? 'Pagamento sicuro con Stripe: la prenotazione si conferma subito.' : 'Non ancora disponibile per questo hub: puoi pagare di persona.', online, online)}
-                            ${opzione('presenza', '<i class="fa-solid fa-store mr-1.5 text-skybrand-600"></i>Di persona presso l\'hub', `In contanti, con carta o con bonifico istantaneo${hubP ? ` presso ${esc(hubP.nome)}` : ' presso l\'hub'}.`, true, !online)}
-                        </div>
+                        ${!online && !presenza.length ? `<p class="text-sm text-slate-700">Contatta ${esc(hubP?.nome || 'l\'hub')} per sapere come pagare${hubP?.telefono ? ` (tel. ${esc(hubP.telefono)})` : ''}.</p>` : `
+                        <div class="grid grid-cols-1 ${online && presenza.length ? 'sm:grid-cols-2' : ''} gap-2">
+                            ${online ? opzione('online', '<i class="fa-solid fa-credit-card mr-1.5 text-skybrand-600"></i>Online con carta', 'Pagamento sicuro con Stripe: la prenotazione si conferma subito.', true, true) : ''}
+                            ${presenza.length ? opzione('presenza', `<i class="fa-solid fa-store mr-1.5 text-skybrand-600"></i>${titoloPresenza}`, `${elencoPresenza.charAt(0).toUpperCase() + elencoPresenza.slice(1)}${hubP ? ` presso ${esc(hubP.nome)}` : ' presso l\'hub'}.`, true, !online) : ''}
+                        </div>`}
                         <div data-pannello="online" ${online ? '' : 'hidden'} class="space-y-3">
                             <label class="flex items-start gap-2.5 text-xs text-slate-600"><input type="checkbox" data-recesso class="mt-0.5 w-4 h-4 shrink-0">
                                 <span>Chiedo che il servizio di prenotazione sia eseguito subito e prendo atto che, con il pagamento e la conferma della prenotazione, il servizio è interamente prestato e perdo il diritto di recesso (art. 59, comma 1, lettera a, del Codice del consumo). Restano valide le regole di annullamento e rimborso dei <a href="termini.html#rimborsi" target="_blank" class="text-skybrand-600 underline">termini del servizio</a>.</span></label>
                             <button type="button" data-paga="${p.id}" class="px-4 py-2.5 bg-skybrand-500 hover:bg-skybrand-600 text-white text-sm font-semibold rounded-xl transition disabled:opacity-60"><i class="fa-solid fa-lock mr-1"></i> Paga il ticket con carta</button>
                         </div>
-                        <div data-pannello="presenza" ${online ? 'hidden' : ''} class="rounded-xl border border-slate-200 bg-white p-3.5 text-sm text-slate-700 space-y-1.5">
+                        <div data-pannello="presenza" ${online || !presenza.length ? 'hidden' : ''} class="rounded-xl border border-slate-200 bg-white p-3.5 text-sm text-slate-700 space-y-1.5">
                             <p class="font-semibold text-slate-900"><i class="fa-solid fa-location-dot mr-1.5 text-skybrand-600"></i>${esc(hubP?.nome || 'Hub di riferimento')}</p>
                             ${luogoHub ? `<p>${esc(luogoHub)}</p>` : ''}
                             ${hubP?.telefono ? `<p><i class="fa-solid fa-phone mr-1.5 text-slate-400"></i><a href="tel:${esc(hubP.telefono.replace(/\s+/g, ''))}" class="text-skybrand-600 hover:text-skybrand-700">${esc(hubP.telefono)}</a></p>` : ''}
-                            <p class="text-xs text-slate-500">Vai all'hub entro <strong>${esc(quando(p.scadenza))}</strong> e comunica il codice <span class="font-mono font-semibold text-slate-700">${esc(p.codice || '-')}</span>: paghi in contanti, con carta o con bonifico istantaneo e l'hub registra il pagamento. La prenotazione diventa definitiva appena il pagamento è registrato e ricevi l'email di conferma.</p>
+                            <p class="text-xs text-slate-500">Vai all'hub entro <strong>${esc(quando(p.scadenza))}</strong> e comunica il codice <span class="font-mono font-semibold text-slate-700">${esc(p.codice || '-')}</span>: paghi ${esc(elencoPresenza)} e l'hub registra il pagamento. La prenotazione diventa definitiva appena il pagamento è registrato e ricevi l'email di conferma.</p>
                         </div>
                     </div>` : '';
                 const attesa = p.stato === 'richiesta' ? `<p class="mt-2 text-xs text-slate-500">Il medico deve rispondere entro ${esc(quando(p.scadenza))}. Ti avviseremo via email.</p>` : '';

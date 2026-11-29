@@ -272,8 +272,20 @@
             $('luogo').value = l.tipo === 'provincia' ? `Provincia di ${l.nome}` : `${l.nome} (${l.sigla})`;
             const q = l.tipo === 'provincia' ? `Provincia di ${l.nome}, Italia` : `${l.nome}, ${l.provincia}, Italia`;
             try {
-                const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=it&accept-language=it&q=${encodeURIComponent(q)}`);
-                const [p] = await r.json();
+                // posizioni già cercate: riusate dalla memoria del browser (90 giorni), come chiede la politica d'uso di Nominatim
+                let cache = {};
+                try { cache = JSON.parse(localStorage.getItem('cd_posizioni') || '{}'); } catch (_) { /* memoria non disponibile */ }
+                let p = cache[q] && Date.now() - cache[q].il < 90 * 864e5 ? cache[q] : null;
+                if (!p) {
+                    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=it&accept-language=it&q=${encodeURIComponent(q)}`);
+                    [p] = await r.json();
+                    if (p) {
+                        cache[q] = { lat: p.lat, lon: p.lon, il: Date.now() };
+                        const chiavi = Object.keys(cache);
+                        if (chiavi.length > 200) chiavi.slice(0, chiavi.length - 200).forEach((k) => delete cache[k]);
+                        try { localStorage.setItem('cd_posizioni', JSON.stringify(cache)); } catch (_) { /* memoria piena */ }
+                    }
+                }
                 if (!p) throw new Error();
                 luogoScelto = { nome: l.tipo === 'provincia' ? `provincia di ${l.nome}` : l.nome, lat: Number(p.lat), lng: Number(p.lon) };
                 if (marcatoreLuogo) marcatoreLuogo.remove();

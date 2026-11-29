@@ -114,7 +114,9 @@
                 stato.className = 'rounded-xl border px-4 py-3 text-sm bg-slate-50 border-slate-200 text-slate-700';
                 stato.textContent = ['annullata', 'rimborsata', 'rifiutata', 'scaduta'].includes(b.stato)
                     ? 'Questa prenotazione non è più attiva: non c\'è nulla da pagare.'
-                    : 'La prenotazione è in attesa della conferma del medico: potrai pagare dopo la conferma.';
+                    : b.stato === 'confermata'
+                        ? `${b.hub || 'L\'hub'} non accetta il pagamento online${b.altri_metodi ? `: puoi pagare ${b.altri_metodi}` : ': contatta l\'hub per sapere come pagare'}.`
+                        : 'La prenotazione è in attesa della conferma del medico: potrai pagare dopo la conferma.';
             }
             $('attesa').hidden = true;
             $('bollettino').hidden = false;

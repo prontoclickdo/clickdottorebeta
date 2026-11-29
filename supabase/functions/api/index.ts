@@ -23,6 +23,7 @@
 //   POST /api/stato-abbonamento       stato dell'abbonamento mensile del medico o dell'hub
 //   POST /api/collega-stripe          l'hub collega o completa il proprio conto Stripe (Stripe Connect)
 //   POST /api/stato-stripe-hub        stato del conto Stripe collegato dell'hub
+//   POST /api/metodi-pagamento-hub    modalità di pagamento del ticket accettate dall'hub
 //   POST /api/verifica-pagamenti      controlla con Stripe i ticket pagati sui conti degli hub (ogni 5 minuti da pg_cron;
 //                                     richiede l'intestazione x-cron-secret)
 //   POST /api/abbonati                avvia l'abbonamento mensile (Stripe Checkout)
@@ -290,7 +291,14 @@ async function firmaStripeValida(raw: string, header: string | null): Promise<bo
   );
   const sig = await crypto.subtle.sign("HMAC", chiave, new TextEncoder().encode(`${t}.${raw}`));
   const atteso = Array.from(new Uint8Array(sig)).map((b) => b.toString(16).padStart(2, "0")).join("");
-  return firme.some((f) => f.length === atteso.length && f === atteso);
+  // confronto a tempo costante
+  const uguale = (a: string, b: string) => {
+    if (a.length !== b.length) return false;
+    let d = 0;
+    for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+    return d === 0;
+  };
+  return firme.some((f) => uguale(f, atteso));
 }
 
 // ---------------------------------------------------------------------
@@ -429,6 +437,25 @@ async function hubDiRiferimento(medico_id: string): Promise<R | null> {
   const punto = pos;
   return conCoordinate.reduce((meglio: R, h: R) =>
     distanzaKm(punto, { lat: h.lat, lng: h.lng }) < distanzaKm(punto, { lat: meglio.lat, lng: meglio.lng }) ? h : meglio);
+}
+
+// Modalità di pagamento del ticket scelte dall'hub (area riservata, scheda Incassi).
+// "online" vale solo se il conto Stripe dell'hub è pronto a incassare.
+const METODI_HUB = ["online", "pos", "contanti", "bonifico"] as const;
+const NOMI_METODI: Record<string, string> = {
+  online: "online con carta dalla tua area personale",
+  pos: "con carta o bancomat (POS) presso l'hub",
+  contanti: "in contanti presso l'hub",
+  bonifico: "con bonifico istantaneo all'hub",
+};
+function metodiHub(h: R | null | undefined): string[] {
+  const scelti: string[] = Array.isArray(h?.metodi_pagamento) && h.metodi_pagamento.length ? h.metodi_pagamento : ["online", "pos", "contanti"];
+  const onlinePronto = !!(h?.stripe_pronto && h?.stripe_account_id);
+  return METODI_HUB.filter((m) => scelti.includes(m) && (m !== "online" || onlinePronto));
+}
+function elencoMetodi(metodi: string[]): string {
+  const voci = metodi.map((m) => NOMI_METODI[m]);
+  return voci.length <= 1 ? (voci[0] ?? "") : `${voci.slice(0, -1).join(", ")} oppure ${voci[voci.length - 1]}`;
 }
 
 function tokenCasuale(): string {
@@ -619,9 +646,9 @@ async function avvisaPazienteDaPagare(p: Pren) {
       ${tabellaVisita(p)}
       <p>Per confermare definitivamente la prenotazione paga la quota di <strong>${euro(p.quota_cents)}</strong>
       entro <strong>${esc(dataOra(p.scadenza))}</strong>. Se non paghi entro questo termine l'orario torna disponibile per altri pazienti.</p>
-      ${p.hub ? `<p>Puoi pagare con carta dalla tua area personale oppure di persona, in contanti o con carta, presso <strong>${esc(p.hub.nome)}</strong>${p.hub.indirizzo || p.hub.citta ? ` (${esc([p.hub.indirizzo, p.hub.citta].filter(Boolean).join(", "))})` : ""}.</p>` : ""}
+      ${p.hub ? `<p>${metodiHub(p.hub).length ? `Puoi pagare ${esc(elencoMetodi(metodiHub(p.hub)))}.` : "Contatta l'hub per sapere come pagare."} Hub di riferimento: <strong>${esc(p.hub.nome)}</strong>${p.hub.indirizzo || p.hub.citta ? ` (${esc([p.hub.indirizzo, p.hub.citta].filter(Boolean).join(", "))})` : ""}${p.hub.telefono ? `, tel. ${esc(p.hub.telefono)}` : ""}.${metodiHub(p.hub).some((m) => m !== "online") ? ` Per pagare all'hub comunica il codice della prenotazione.` : ""}</p>` : ""}
       <p style="color:#64748b;font-size:13px">${esc(TESTO_POLITICA)}</p>
-      ${pulsanteEmail(`${SITE}/area-paziente.html`, `Paga ${euro(p.quota_cents)} e conferma`)}`));
+      ${pulsanteEmail(`${SITE}/area-paziente.html`, metodiHub(p.hub).includes("online") ? `Paga ${euro(p.quota_cents)} e conferma` : "Vai alla tua area")}`));
 }
 
 async function avvisaRifiuto(p: Pren) {
@@ -644,7 +671,7 @@ async function avvisaRifiuto(p: Pren) {
 async function avvisaVisitaConfermata(p: Pren, opzioni: { medico?: boolean; hub?: boolean } = {}) {
   const quota = p.canale === "online"
     ? cella("Quota di prenotazione", `${euro(p.quota_cents)} pagata`)
-    : cella("Quota di prenotazione", p.pagata_il ? `${euro(p.quota_cents)} pagata` : `${euro(p.quota_cents)}, da pagare presso ${esc(p.hub?.nome ?? "la struttura")} o con il bollettino online`);
+    : cella("Quota di prenotazione", p.pagata_il ? `${euro(p.quota_cents)} pagata` : `${euro(p.quota_cents)}, da pagare presso ${esc(p.hub?.nome ?? "la struttura")}${metodiHub(p.hub).includes("online") ? " o con il bollettino online" : ""}`);
   await inviaEmail(p.paziente_email, `Visita confermata ${p.codice}`, layoutEmail("La tua visita è confermata", `
     <p>Gentile ${esc(p.paziente_nome)} ${esc(p.paziente_cognome)},<br>la tua visita è confermata${p.canale === "hub" ? ` (prenotata presso ${esc(p.hub?.nome ?? "la struttura")})` : ""}.</p>
     ${boxCodice(p.codice, p.codice_richiesta)}
@@ -681,8 +708,9 @@ async function avvisaVisitaConfermata(p: Pren, opzioni: { medico?: boolean; hub?
 async function creaCheckout(p: Pren, cancelUrl: string): Promise<string> {
   if (!Deno.env.get("STRIPE_SECRET_KEY")) throw new HttpError(503, "I pagamenti online non sono ancora attivi, riprova più tardi");
   const conto = p.hub?.stripe_pronto && p.hub?.stripe_account_id ? p.hub.stripe_account_id as string : null;
-  if (!conto) {
-    throw new HttpError(409, `${p.hub?.nome ? esc(p.hub.nome) : "L'hub di riferimento"} non ha ancora attivato i pagamenti online: riprova più tardi o contatta l'hub`);
+  if (!conto || !metodiHub(p.hub).includes("online")) {
+    const altri = metodiHub(p.hub).filter((m) => m !== "online");
+    throw new HttpError(409, `${p.hub?.nome ?? "L'hub di riferimento"} non accetta il pagamento online${altri.length ? `: puoi pagare ${elencoMetodi(altri)}` : ": contatta l'hub"}`);
   }
   const sessione = await stripe("POST", "checkout/sessions", {
     mode: "payment",
@@ -1012,7 +1040,8 @@ async function infoBollettino(req: Request) {
     paziente: `${p.paziente_nome} ${String(p.paziente_cognome).charAt(0)}.`,
     medico: { nome: p.medico.nome, cognome: p.medico.cognome, genere: p.medico.genere ?? null, titolo: p.medico.titolo ?? null, specializzazione: p.medico.specializzazione, citta: p.medico.citta },
     prestazione: p.prestazione.nome, hub: p.hub?.nome ?? null,
-    pagabile: p.stato === "confermata" && !p.pagata_il,
+    pagabile: p.stato === "confermata" && !p.pagata_il && metodiHub(p.hub).includes("online"),
+    altri_metodi: elencoMetodi(metodiHub(p.hub).filter((m) => m !== "online")),
   });
 }
 
@@ -1423,8 +1452,9 @@ async function admin(req: Request) {
         email: testo(body.email, "email", 120, false) || null,
         telefono: testo(body.telefono, "telefono", 30, false) || null,
       };
+      // se l'indirizzo non si trova sulla mappa si tengono le coordinate già salvate (l'hub non sparisce dalla mappa)
       const pos = coordinateManuali(body.coordinate) ?? await geolocalizza(riga.indirizzo, riga.citta);
-      const { data, error } = await db.from("hub").update({ ...riga, lat: pos?.lat ?? null, lng: pos?.lng ?? null })
+      const { data, error } = await db.from("hub").update({ ...riga, ...(pos ? { lat: pos.lat, lng: pos.lng } : {}) })
         .eq("id", id).select().single();
       if (error || !data) throw new HttpError(404, "Hub non trovato");
       await registra(io.id, "aggiorna_hub", null, { id, posizione: !!pos });
@@ -1658,7 +1688,7 @@ async function promemoria(req: Request) {
     try {
       const p = await caricaPrenotazione(r.id);
       const daPagare = p.canale === "hub" && !p.pagata_il
-        ? `<p>La quota di prenotazione di ${euro(p.quota_cents)} risulta ancora da pagare: puoi saldarla presso ${esc(p.hub?.nome ?? "la struttura")}${p.token_pagamento ? ` oppure <a href="${SITE}/paga.html?t=${p.token_pagamento}" style="color:#2a71c8">online con il bollettino</a>` : ""}.</p>`
+        ? `<p>La quota di prenotazione di ${euro(p.quota_cents)} risulta ancora da pagare: puoi saldarla presso ${esc(p.hub?.nome ?? "la struttura")}${p.token_pagamento && metodiHub(p.hub).includes("online") ? ` oppure <a href="${SITE}/paga.html?t=${p.token_pagamento}" style="color:#2a71c8">online con il bollettino</a>` : ""}.</p>`
         : "";
       await inviaEmail(p.paziente_email, `Promemoria: domani la tua visita ${p.codice}`, layoutEmail("Domani hai una visita", `
         <p>Gentile ${esc(p.paziente_nome)} ${esc(p.paziente_cognome)},<br>ti ricordiamo l'appuntamento di domani.</p>
@@ -2057,6 +2087,20 @@ async function hubDellUtente(io: Profilo, body: Record<string, unknown>): Promis
   return hub;
 }
 
+// L'hub (o l'amministratore per un hub) sceglie le modalità di pagamento del ticket che accetta
+async function metodiPagamentoHub(req: Request) {
+  const io = await utente(req);
+  const body = await req.json().catch(() => ({}));
+  const hub = await hubDellUtente(io, body);
+  const scelti = (Array.isArray(body.metodi) ? body.metodi : []).map(String);
+  const metodi = METODI_HUB.filter((m) => scelti.includes(m));
+  if (!metodi.length) throw new HttpError(400, "Scegli almeno una modalità di pagamento");
+  const { error } = await db.from("hub").update({ metodi_pagamento: metodi }).eq("id", hub.id);
+  if (error) { console.error(error); throw new HttpError(500, "Salvataggio non riuscito"); }
+  await registra(io.id, "metodi_pagamento_hub", null, { hub_id: hub.id, metodi });
+  return json(req, { ok: true, metodi, attivi: metodiHub({ ...hub, metodi_pagamento: metodi }) });
+}
+
 async function stripeConDettaglio(...a: Parameters<typeof stripe>) {
   try { return await stripe(...a); } catch (e) {
     const d = (e as HttpError & { dettaglio?: string }).dettaglio;
@@ -2137,6 +2181,7 @@ Deno.serve(async (req: Request) => {
       case "stato-abbonamento": return await statoAbbonamento(req);
       case "collega-stripe": return await collegaStripe(req);
       case "stato-stripe-hub": return await statoStripeHub(req);
+      case "metodi-pagamento-hub": return await metodiPagamentoHub(req);
       case "verifica-pagamenti": return await verificaPagamenti(req);
       case "abbonati": return await abbonati(req);
       case "portale-abbonamento": return await portaleAbbonamento(req);
