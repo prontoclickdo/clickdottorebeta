@@ -44,7 +44,7 @@
         </div>
     </header>
     <main class="flex-grow w-full max-w-3xl mx-auto px-4 sm:px-6 py-8">
-        <a id="torna-ricerca" data-torna-ricerca href="/" class="no-print inline-flex items-center gap-2 text-sm font-semibold text-skybrand-600 hover:text-skybrand-700 mb-5"><i class="fa-solid fa-arrow-left"></i> <span id="torna-ricerca-testo">Torna alla ricerca</span></a>
+        <a id="torna-ricerca" data-torna-ricerca href="/" onclick="try{sessionStorage.setItem('cd_ritorno_ricerca',String(Date.now()))}catch(e){}" class="no-print inline-flex items-center gap-2 text-sm font-semibold text-skybrand-600 hover:text-skybrand-700 mb-5"><i class="fa-solid fa-arrow-left"></i> <span id="torna-ricerca-testo">Torna alla ricerca</span></a>
 
         <div id="caricamento" class="bg-white border border-slate-200 rounded-2xl p-10 text-center text-slate-500 text-sm"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Caricamento...</div>
         <div id="non-trovato" hidden class="bg-white border border-slate-200 rounded-2xl p-10 text-center">

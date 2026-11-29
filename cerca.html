@@ -45,7 +45,7 @@
     </header>
 
     <main class="flex-grow w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <a href="/" class="inline-flex items-center gap-2 text-sm font-semibold text-skybrand-600 hover:text-skybrand-700 mb-5"><i class="fa-solid fa-arrow-left"></i> Torna alla Home</a>
+        <a href="/" onclick="try{sessionStorage.setItem('cd_ritorno_ricerca',String(Date.now()))}catch(e){}" class="inline-flex items-center gap-2 text-sm font-semibold text-skybrand-600 hover:text-skybrand-700 mb-5"><i class="fa-solid fa-arrow-left"></i> Torna alla Home</a>
 
         <!-- Nuova ricerca -->
         <form id="form-cerca" class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 mb-6 grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-3 items-end" autocomplete="off">
