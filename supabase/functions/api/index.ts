@@ -4,7 +4,7 @@
 // Percorsi:
 //   POST /api/richiesta-online        il paziente registrato chiede uno slot libero al medico
 //   POST /api/paga                    il paziente paga la quota dopo la conferma del medico (Stripe)
-//   POST /api/annulla-richiesta       il paziente ritira una richiesta non ancora pagata
+//   POST /api/annulla-richiesta       il paziente annulla (se non ancora confermata, la richiesta si cancella del tutto)
 //   GET  /api/info-bollettino         dati del bollettino dell'hub (pagina paga.html)
 //   POST /api/paga-bollettino         pagamento online del bollettino dell'hub
 //   GET  /api/stato-prenotazione      esito del pagamento (pagina di conferma)
@@ -977,6 +977,16 @@ async function annullaRichiestaPaziente(req: Request) {
   if (p.paziente_id !== paziente_id) throw new HttpError(404, "Prenotazione non trovata");
   if (!["richiesta", "da_pagare", "confermata"].includes(p.stato)) throw new HttpError(409, "Questa prenotazione è già chiusa");
   if (p.visita_il && new Date(p.visita_il).getTime() < Date.now()) throw new HttpError(409, "La visita è già passata");
+  // richiesta non ancora confermata da medico o hub: si cancella del tutto (sparisce anche dall'area del paziente
+  // e il suo codice non vale più); medico e hub vengono avvisati che la richiesta è stata ritirata
+  if (p.stato === "richiesta" && !p.pagata_il) {
+    const { data: tolte, error } = await db.from("prenotazioni").delete().eq("id", p.id).eq("stato", "richiesta").is("pagata_il", null).select("id");
+    if (error) throw new HttpError(500, "Impossibile annullare la richiesta, riprova");
+    if (!tolte?.length) throw new HttpError(409, "Nel frattempo la richiesta è stata gestita dal medico o dall'hub: ricarica la pagina");
+    await registra(paziente_id, "richiesta_ritirata_cancellata", null, { codice: p.codice, medico_id: p.medico_id, hub_id: p.hub_id });
+    await avvisaAnnullamento(p, "nessun_pagamento", null, { paziente: false, medico: true, hub: true, daPaziente: true });
+    return json(req, { ok: true, esito: "nessun_pagamento", cancellata: true });
+  }
   if (p.pagata_il && !rimborsabile(p) && body.senza_rimborso !== true) {
     throw new HttpError(409, "Mancano meno di 48 ore alla visita: annullando, la quota non sarà rimborsata. Conferma per procedere.");
   }
