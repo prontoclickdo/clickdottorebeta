@@ -816,8 +816,8 @@
                 try { localStorage.removeItem('cd_ultima_ricerca'); } catch (_) { /* storage non disponibile */ }
                 ['specialty-input', 'location-input'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = ''; });
             }
-            const ripristina = () => {
-                if (ricarica) return;
+            const ripristina = (daCronologia = false) => {
+                if (ricarica && !daCronologia) return;
                 let r = null;
                 try { r = JSON.parse(localStorage.getItem('cd_ultima_ricerca') || 'null'); } catch (_) { /* storage non disponibile */ }
                 if (!r || !r.url || Date.now() - r.il > 864e5) return;
@@ -829,7 +829,7 @@
                 }
             };
             ripristina();
-            window.addEventListener('pageshow', ripristina);
+            window.addEventListener('pageshow', (e) => { if (e.persisted) ripristina(true); });
         }
 
         window.addEventListener('DOMContentLoaded', () => {
