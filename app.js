@@ -9,6 +9,28 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' },
 });
 
+// Pagina rimasta nella memoria del browser dopo un aggiornamento del sito: GitHub Pages fa conservare le pagine
+// fino a 10 minuti, e in quel tempo si vedrebbe la versione vecchia. Confronto la copia in memoria con quella
+// sul server e, se sono diverse, ricarico una volta (al massimo ogni 2 minuti per pagina).
+(async () => {
+    try {
+        if (!/^https?:$/.test(location.protocol)) return;
+        const chiave = `cd_ricarica_${location.pathname}`;
+        if (Date.now() - Number(sessionStorage.getItem(chiave) || 0) < 120000) return;
+        const indirizzo = location.pathname + location.search;
+        const [inMemoria, sulServer] = await Promise.all([
+            fetch(indirizzo, { cache: 'force-cache' }).then((r) => (r.ok ? r.text() : null)),
+            fetch(indirizzo, { cache: 'no-store' }).then((r) => (r.ok ? r.text() : null)),
+        ]);
+        if (inMemoria && sulServer && inMemoria !== sulServer) {
+            sessionStorage.setItem(chiave, String(Date.now()));
+            // la copia aggiornata appena scaricata sostituisce quella vecchia nella memoria del browser
+            await fetch(indirizzo, { cache: 'reload' }).catch(() => {});
+            location.reload();
+        }
+    } catch (_) { /* nessun controllo possibile: resta la pagina attuale */ }
+})();
+
 // Chiamata alla funzione server "api"
 export async function api(percorso, { metodo = 'POST', dati, conAccesso = false, query } = {}) {
     const headers = { apikey: SUPABASE_KEY };

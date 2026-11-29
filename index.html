@@ -963,10 +963,10 @@
             setInterval(next, 5000);
         })();
     </script>
-    <script type="module" src="ricerca.js?v=15"></script>
+    <script type="module" src="ricerca.js?v=16"></script>
     <script type="module">
         // chi ha già effettuato l'accesso vede "La mia area" al posto di Accedi / Registrati
-        import { supabase } from './app.js?v=8';
+        import { supabase } from './app.js?v=9';
         const { data } = await supabase.auth.getSession();
         if (data.session) {
             document.querySelectorAll('[data-ospite]').forEach((el) => { el.hidden = true; });

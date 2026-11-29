@@ -103,7 +103,7 @@
             (window.SPECIALIZZAZIONI || []).map((x) => '<option>' + x.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</option>').join(''));
     </script>
     <script type="module">
-        import { api, messaggio } from './app.js?v=8';
+        import { api, messaggio } from './app.js?v=9';
         const $ = (id) => document.getElementById(id);
         const f = $('modulo');
         let tokenCaptcha = '';
