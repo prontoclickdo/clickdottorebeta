@@ -803,8 +803,26 @@
                 const p = new URLSearchParams();
                 if (specialty) p.set('q', specialty);
                 if (dove) p.set('dove', dove);
-                window.location.href = `cerca.html${p.toString() ? `?${p}` : ''}`;
+                const url = `cerca.html${p.toString() ? `?${p}` : ''}`;
+                try { localStorage.setItem('cd_ultima_ricerca', JSON.stringify({ url: '/' + url, il: Date.now() })); } catch (_) { /* storage non disponibile */ }
+                window.location.href = url;
             });
+
+            // tornando alla home (da "Torna alla Home", "Torna alla ricerca" o dal tasto indietro)
+            // le caselle riportano l'ultima ricerca fatta nelle ultime 24 ore
+            const ripristina = () => {
+                let r = null;
+                try { r = JSON.parse(localStorage.getItem('cd_ultima_ricerca') || 'null'); } catch (_) { /* storage non disponibile */ }
+                if (!r || !r.url || Date.now() - r.il > 864e5) return;
+                const par = new URLSearchParams(String(r.url).split('?')[1] || '');
+                const campi = [['specialty-input', par.get('q')], ['location-input', par.get('dove')]];
+                for (const [id, valore] of campi) {
+                    const el = document.getElementById(id);
+                    if (el && !el.value && valore) el.value = valore;
+                }
+            };
+            ripristina();
+            window.addEventListener('pageshow', ripristina);
         }
 
         window.addEventListener('DOMContentLoaded', () => {
