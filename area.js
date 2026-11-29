@@ -9,7 +9,7 @@ const RUOLI = { admin: 'Amministratore', operatore: 'Hub', medico: 'Medico', med
 const ATTIVE = ['richiesta', 'da_pagare', 'confermata'];
 const CHIUSE = ['completata', 'annullata', 'rimborsata', 'rifiutata', 'scaduta'];
 const GIORNI = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
-// sigle delle province italiane (prima parte del codice della prenotazione, es. BA-M-2026-...)
+// sigle delle province italiane (provincia del medico)
 const PROVINCE = 'AG AL AN AO AP AQ AR AT AV BA BG BI BL BN BO BR BS BT BZ CA CB CE CH CL CN CO CR CS CT CZ EN FC FE FG FI FM FR GE GO GR IM IS KR LC LE LI LO LT LU MB MC ME MI MN MO MS MT NA NO NU OR PA PC PD PE PG PI PN PO PR PT PU PV PZ RA RC RE RG RI RM RN RO SA SI SO SP SR SS SU SV TA TE TN TO TP TR TS TV UD VA VB VC VE VI VR VT VV'.split(' ');
 const METODI = { pos: 'POS / carta', contanti: 'contanti', bonifico: 'bonifico istantaneo', altro: 'altro', stripe: 'carta online', bollettino: 'bollettino online' };
 

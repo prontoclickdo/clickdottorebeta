@@ -322,7 +322,7 @@ function layoutEmail(titolo: string, corpo: string): string {
 </td></tr></table></body></html>`;
 }
 
-// codice definitivo (es. BA-M-2026-7F3K9Q); se sostituisce quello provvisorio della richiesta lo si indica
+// codice definitivo (es. HB-MT-001-2026-7F3K9Q, stessa forma del provvisorio); se sostituisce quello provvisorio della richiesta lo si indica
 function boxCodice(codice: string, provvisorio?: string | null): string {
   const nota = provvisorio && provvisorio !== codice
     ? `<br><span style="font-size:12px;color:#64748b">Sostituisce il codice provvisorio ${esc(provvisorio)}</span>` : "";
