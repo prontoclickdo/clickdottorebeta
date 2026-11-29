@@ -811,13 +811,27 @@
             // tornando alla home (da "Torna alla Home", "Torna alla ricerca" o dal tasto indietro)
             // le caselle riportano l'ultima ricerca fatta nelle ultime 24 ore;
             // ricaricando la pagina (F5) invece le caselle si svuotano e la ricerca ricordata si cancella
-            const ricarica = performance.getEntriesByType('navigation')[0]?.type === 'reload';
+            const tipoArrivo = performance.getEntriesByType('navigation')[0]?.type;
+            // ricaricamento automatico dopo un aggiornamento del sito (vedi app.js): non è un F5 del visitatore
+            let ricaricaAutomatica = false;
+            try { ricaricaAutomatica = Date.now() - Number(sessionStorage.getItem(`cd_ricarica_${location.pathname}`) || 0) < 15000; } catch (_) { /* storage non disponibile */ }
+            const ricarica = tipoArrivo === 'reload' && !ricaricaAutomatica;
+            // le caselle si riempiono solo tornando dalla pagina dei risultati o del medico (link o tasto indietro);
+            // arrivando da qualsiasi altro punto (logo, menu, area personale, link esterni) restano vuote
+            let daRicerca = false;
+            try {
+                const da = new URL(document.referrer);
+                daRicerca = da.origin === location.origin && /\/(cerca|prenota)\.html$/.test(da.pathname);
+            } catch (_) { /* arrivo diretto */ }
+            const tornando = tipoArrivo === 'back_forward';
             if (ricarica) {
                 try { localStorage.removeItem('cd_ultima_ricerca'); } catch (_) { /* storage non disponibile */ }
+            }
+            if (ricarica || !(daRicerca || tornando || ricaricaAutomatica)) {
                 ['specialty-input', 'location-input'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = ''; });
             }
             const ripristina = (daCronologia = false) => {
-                if (ricarica && !daCronologia) return;
+                if (!daCronologia && (ricarica || !(daRicerca || tornando || ricaricaAutomatica))) return;
                 let r = null;
                 try { r = JSON.parse(localStorage.getItem('cd_ultima_ricerca') || 'null'); } catch (_) { /* storage non disponibile */ }
                 if (!r || !r.url || Date.now() - r.il > 864e5) return;
