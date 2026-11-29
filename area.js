@@ -1164,7 +1164,7 @@ async function caricaStatoStripe() {
     if (!el.hidden) {
         el.innerHTML = `
             <div class="rounded-2xl border border-skybrand-200 bg-skybrand-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div class="text-sm text-slate-800"><i class="fa-solid fa-wallet mr-2 text-skybrand-600"></i><strong>${s.collegato ? 'Completa la registrazione su Stripe' : 'Collega il tuo conto Stripe'}</strong> per ricevere i ticket delle prenotazioni online dei medici della tua zona.</div>
+                <div class="text-sm text-slate-800"><i class="fa-solid fa-wallet mr-2 text-skybrand-600"></i><strong>${s.collegato ? 'Completa la registrazione su Stripe' : 'Collega il tuo conto Stripe'}</strong> per ricevere i ticket delle prenotazioni online da chi sceglierà la tua struttura come riferimento.</div>
                 <button type="button" data-collega-stripe class="shrink-0 ${btnPrimario} !py-2">${s.collegato ? 'Completa su Stripe' : 'Collega Stripe'}</button>
             </div>`;
     }
@@ -1232,7 +1232,7 @@ function disegnaIncassi() {
             <div class="${card} space-y-3">
                 <h2 class="font-bold text-slate-900">Conto Stripe per i ticket</h2>
                 ${stato}
-                <p class="text-xs text-slate-500">Il ticket delle prenotazioni online dei medici della tua città, o di cui sei l'hub più vicino, si paga direttamente sul tuo conto Stripe. Le commissioni di Stripe sono a carico del conto che incassa; i rimborsi dovuti al paziente partono in automatico dallo stesso conto.</p>
+                <p class="text-xs text-slate-500">Il ticket delle prenotazioni online dei pazienti che scelgono la tua struttura come riferimento si paga direttamente sul tuo conto Stripe. Le commissioni di Stripe sono a carico del conto che incassa; i rimborsi dovuti al paziente partono in automatico dallo stesso conto.</p>
             </div>
             <div class="${card} space-y-3">
                 <h2 class="font-bold text-slate-900">Ticket incassati</h2>
