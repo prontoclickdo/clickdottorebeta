@@ -9,10 +9,25 @@
         // chi ha già fatto l'accesso vede subito "La mia area" (niente lampo di Accedi / Registrati ricaricando la pagina);
         // la verifica vera della sessione arriva subito dopo dallo script in fondo alla pagina
         try { if (localStorage.getItem('sb-awxrrjwzlqghkmsqgkpw-auth-token')) document.documentElement.classList.add('con-accesso'); } catch (_) { /* memoria non disponibile */ }
+        // Ricaricando (F5) o tornando indietro mentre si è in basso nella pagina, il browser mostrerebbe per un attimo
+        // la parte in alto (ricerca e pulsanti) prima di riportare la posizione: la pagina resta nascosta finché
+        // la posizione non è ripristinata, poi compare direttamente dove si era.
+        try {
+            history.scrollRestoration = 'manual';
+            const arrivo = performance.getEntriesByType('navigation')[0]?.type;
+            const y = Number(sessionStorage.getItem('cd_scroll_home') || 0);
+            if ((arrivo === 'reload' || arrivo === 'back_forward') && y > 0) {
+                window.__scrollDaRipristinare = y;
+                document.documentElement.classList.add('ripristino');
+                setTimeout(() => document.documentElement.classList.remove('ripristino'), 1500);   // in ogni caso la pagina compare
+            }
+            addEventListener('pagehide', () => { try { sessionStorage.setItem('cd_scroll_home', String(Math.round(scrollY))); } catch (_) { /* memoria piena */ } });
+        } catch (_) { /* il browser gestisce la posizione da solo */ }
     </script>
     <style>
         html.con-accesso [data-ospite] { display: none !important; }
         html.con-accesso [data-utente] { display: inline-flex !important; }
+        html.ripristino body { visibility: hidden; }
     </style>
     <script src="cookie-consent.js?v=3"></script>
     <meta charset="UTF-8">
@@ -868,6 +883,20 @@
             setupAutocomplete();
             renderQuickSpecialties();
             setupSearchForm();
+
+            // posizione da ripristinare dopo F5 o "indietro" (vedi l'inizio della pagina)
+            const y = window.__scrollDaRipristinare;
+            if (y) {
+                const t0 = performance.now();
+                const prova = () => {
+                    const massimo = document.documentElement.scrollHeight - innerHeight;
+                    if (massimo >= y || performance.now() - t0 > 1000) {
+                        window.scrollTo({ top: Math.min(y, Math.max(0, massimo)), behavior: 'instant' });
+                        document.documentElement.classList.remove('ripristino');
+                    } else requestAnimationFrame(prova);
+                };
+                prova();
+            }
         });
     </script>
     <script>
