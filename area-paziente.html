@@ -113,6 +113,33 @@
             box.querySelectorAll('[data-pannello]').forEach((p) => { p.hidden = p.dataset.pannello !== r.value; });
         });
 
+        // Aggiornamento in tempo reale: quando il medico o l'hub confermano, rifiutano, spostano o registrano il pagamento,
+        // l'elenco "Le mie prenotazioni" si aggiorna da solo (il database invia solo le prenotazioni del paziente).
+        // Se il paziente sta compilando il pagamento o confermando un annullamento si aspetta che finisca.
+        let attesaAggiornamento = null;
+        const occupato = () => !!document.querySelector('#elenco [data-recesso]:checked, #elenco [data-confermato="1"], #elenco button:disabled');
+        function aggiornaElenco() {
+            clearTimeout(attesaAggiornamento);
+            attesaAggiornamento = setTimeout(async () => {
+                if (occupato()) return aggiornaElenco();
+                const aperti = [...document.querySelectorAll('#elenco [data-modo]:checked')].map((r) => [r.name, r.value]);
+                try { await caricaPrenotazioni(); } catch (_) { /* si riprova al prossimo aggiornamento */ }
+                // la scelta "online / di persona" già fatta resta selezionata
+                for (const [nome, valore] of aperti) {
+                    const r = document.querySelector(`#elenco [name="${CSS.escape(nome)}"][value="${CSS.escape(valore)}"]`);
+                    if (r && !r.checked) { r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); }
+                }
+            }, 600);
+        }
+        function ascoltaPrenotazioni(uid) {
+            supabase.channel(`mie-prenotazioni-${uid}`)
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'prenotazioni', filter: `paziente_id=eq.${uid}` }, aggiornaElenco)
+                .subscribe();
+            // rete di sicurezza se la connessione in tempo reale cade
+            setInterval(aggiornaElenco, 60000);
+            document.addEventListener('visibilitychange', () => { if (!document.hidden) aggiornaElenco(); });
+        }
+
         // pagamento e annullamento delle richieste
         document.addEventListener('click', async (e) => {
             const b = e.target.closest('[data-paga], [data-annulla]');
@@ -177,6 +204,7 @@
             await caricaPrenotazioni();
             $('caricamento').hidden = true;
             $('app').hidden = false;
+            ascoltaPrenotazioni(uid);
 
             f.addEventListener('submit', async (e) => {
                 e.preventDefault();
