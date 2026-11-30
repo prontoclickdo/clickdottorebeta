@@ -173,7 +173,7 @@
             let dalRisultati = false, ultima = '';
             try {
                 const da = new URL(document.referrer);
-                dalRisultati = da.origin === location.origin && da.pathname.endsWith('/cerca.html');
+                dalRisultati = da.origin === location.origin && /\/cerca(\.html)?$/.test(da.pathname);
                 if (dalRisultati) ultima = da.pathname + da.search;
             } catch (_) { /* arrivo diretto */ }
             if (!ultima) { try { const r = JSON.parse(localStorage.getItem('cd_ultima_ricerca') || 'null'); if (r && Date.now() - r.il < 864e5) ultima = r.url || ''; } catch (_) { /* storage non disponibile */ } }
