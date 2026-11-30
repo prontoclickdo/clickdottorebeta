@@ -66,17 +66,6 @@ html.dark #pcd-ck,html.dark #pcd-ck-modal{--bg:#0f172a;--fg:#e2e8f0;--mut:#94a3b
 
   // Il sito usa solo strumenti tecnici: la finestra informa, non chiede consensi.
   // Se in futuro si aggiungeranno cookie statistici o di marketing, andranno ripristinate le scelte per categoria.
-  function showBanner() {
-    closeAll();
-    var b = el('<div id="pcd-ck" role="dialog" aria-modal="false" aria-labelledby="pcd-t">' +
-      '<h2 id="pcd-t">Questo sito usa solo cookie tecnici</h2>' +
-      '<p>Usiamo soltanto cookie e strumenti tecnici, necessari al funzionamento del sito (accesso all\'account e prenotazioni). Non usiamo cookie statistici, di profilazione o di marketing. ' +
-      '<a href="' + POLICY_URL + '">Informativa cookie</a></p>' +
-      '<div class="pcd-row"><button type="button" class="pcd-btn" data-a="ok">Ho capito</button></div></div>');
-    b.addEventListener('click', onAction);
-    document.body.appendChild(b);
-  }
-
   function showModal() {
     closeAll();
     var m = el('<div id="pcd-ck-modal" role="dialog" aria-modal="true" aria-labelledby="pcd-mt"><div class="pcd-box">' +

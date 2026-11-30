@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="it">
 <head>
-    <script src="cookie-consent.js?v=3"></script>
+    <script src="cookie-consent.js?v=4"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cerca medici e prestazioni – Click Dottore</title>
@@ -49,14 +49,14 @@
 
         <!-- Nuova ricerca -->
         <form id="form-cerca" class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 mb-6 grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-3 items-end" autocomplete="off">
-            <label class="block relative"><span class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Specializzazione, prestazione o medico</span>
+            <div class="block relative"><label for="q" class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Specializzazione, prestazione o medico</label>
                 <input id="q" name="q" type="text" placeholder="Es. Cardiologia, Ecocardiogramma, Rossi" class="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-skybrand-200 focus:border-skybrand-400">
                 <div id="sug-q" hidden class="absolute z-30 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-72 overflow-y-auto"></div>
-            </label>
-            <label class="block relative"><span class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Città o CAP</span>
+            </div>
+            <div class="block relative"><label for="dove" class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Città o CAP</label>
                 <input id="dove" name="dove" type="text" placeholder="Es. Matera, 75100" class="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-skybrand-200 focus:border-skybrand-400">
                 <div id="sug-dove" hidden class="absolute z-30 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-72 overflow-y-auto"></div>
-            </label>
+            </div>
             <button type="submit" class="px-6 py-2.5 bg-skybrand-500 hover:bg-skybrand-600 text-white font-semibold rounded-xl transition"><i class="fa-solid fa-magnifying-glass mr-1.5"></i>Cerca</button>
         </form>
 
@@ -80,7 +80,7 @@
 
     <script src="specializzazioni.js?v=4"></script>
     <script src="prestazioni-catalogo.js?v=4"></script>
-    <script src="suggerimenti-medici.js?v=1"></script>
+    <script src="suggerimenti-medici.js?v=2"></script>
     <script type="module">
         import { supabase, esc } from './app.js?v=9';
         import './ricerca.js?v=16';

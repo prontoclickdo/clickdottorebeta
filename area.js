@@ -944,8 +944,8 @@ function disegnaMedici() {
                 <h2 class="font-bold text-slate-900">Nuovo medico</h2>
                 <div class="grid grid-cols-2 gap-3">${campo('nome', 'Nome', 'text', 'required')}${campo('cognome', 'Cognome', 'text', 'required')}</div>
                 <label class="block"><span class="block text-xs font-semibold text-slate-600 mb-1">Genere</span>
-                    <select name="genere" required data-genere class="${classeCampo}"><option value="">Scegli...</option><option value="M" ${'' === 'M' ? 'selected' : ''}>Maschile (Dott., Specializzato)</option><option value="F" ${'' === 'F' ? 'selected' : ''}>Femminile (Dott.ssa, Specializzata)</option><option value="A" ${'' === 'A' ? 'selected' : ''}>Altro (da specificare)</option></select></label>
-                <div data-genere-altro ${'' === 'A' ? '' : 'hidden'} class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <select name="genere" required data-genere class="${classeCampo}"><option value="">Scegli...</option><option value="M">Maschile (Dott., Specializzato)</option><option value="F">Femminile (Dott.ssa, Specializzata)</option><option value="A">Altro (da specificare)</option></select></label>
+                <div data-genere-altro hidden class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <label class="block"><span class="block text-xs font-semibold text-slate-600 mb-1">Titolo con cui essere identificato/a</span>
                         <input name="titolo" maxlength="15" value="" placeholder="Es. Dott., Dott.ssa, Dr." class="${classeCampo}"></label>
                     <label class="block"><span class="block text-xs font-semibold text-slate-600 mb-1">Dicitura della specializzazione</span>

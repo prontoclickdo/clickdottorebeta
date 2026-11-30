@@ -144,14 +144,6 @@ function validaPaziente(p: Record<string, unknown> | undefined): Paziente {
   return { nome, cognome, codice_fiscale: cf, data_nascita: nascita, telefono, email };
 }
 
-async function quotaCents(): Promise<number> {
-  const { data, error } = await db.from("impostazioni").select("valore").eq("chiave", "quota_cents").single();
-  if (error || !data) throw new HttpError(500, "Quota non configurata");
-  const n = parseInt(data.valore, 10);
-  if (!Number.isFinite(n) || n < 50) throw new HttpError(500, "Quota non valida");
-  return n;
-}
-
 // Ticket di prenotazione: importo fisso (impostazione ticket_cents, 10 €), uguale per ogni prestazione
 // qualunque sia la tariffa del medico. L'importo è salvato nella prenotazione al momento della richiesta.
 async function ticketCents(): Promise<number> {
@@ -410,14 +402,6 @@ async function hubIdonei(): Promise<R[]> {
   return (elenco ?? []).filter((h: R) => validi.has(h.id));
 }
 
-// Hub del medico stesso, se ha un'utenza "medico che fa anche da hub" ed è idoneo
-async function hubProprioDelMedico(medico_id: string): Promise<R | null> {
-  const { data: prof } = await db.from("profili").select("hub_id").eq("ruolo", "medico_hub").eq("attivo", true).eq("medico_id", medico_id);
-  const ids = new Set((prof ?? []).map((p: R) => p.hub_id));
-  if (!ids.size) return null;
-  return (await hubIdonei()).find((h) => ids.has(h.id)) ?? null;
-}
-
 // Hub di riferimento quando il paziente non ne sceglie uno: quello della città del medico o il più vicino
 async function hubDiRiferimento(medico_id: string): Promise<R | null> {
   const { data: m } = await db.from("medici").select("id, citta, lat, lng").eq("id", medico_id).maybeSingle();
@@ -545,9 +529,8 @@ function aggiungiOreLavorative(inizio: Date, ore: number): Date {
 
 // Politica di rimborso: se il paziente ci ripensa, il ticket si rimborsa solo con almeno 48 ore di preavviso
 const PREAVVISO_RIMBORSO = 48 * ORA;
-// deno-lint-ignore no-explicit-any
 // rimborso: con almeno 48 ore di preavviso oppure, sempre, se la visita è stata spostata dal medico o dall'hub
-const rimborsabile = (p: any) => !!p.spostata_dalla_struttura || (!!p.visita_il && new Date(p.visita_il).getTime() - Date.now() >= PREAVVISO_RIMBORSO);
+const rimborsabile = (p: R) => !!p.spostata_dalla_struttura || (!!p.visita_il && new Date(p.visita_il).getTime() - Date.now() >= PREAVVISO_RIMBORSO);
 const TESTO_POLITICA = "Puoi annullare dalla tua area personale: il ticket viene rimborsato solo se annulli almeno 48 ore prima della visita, altrimenti non è rimborsabile.";
 
 // ---------------------------------------------------------------------
@@ -1468,7 +1451,7 @@ async function admin(req: Request) {
       return json(req, { ok: true });
     }
     case "crea_medico": {
-      const riga = {
+      const riga: R = {
         nome: testo(body.nome, "nome", 60), cognome: testo(body.cognome, "cognome", 60),
         specializzazione: testo(body.specializzazione, "specializzazione", 120),
         ...datiGenere(body),

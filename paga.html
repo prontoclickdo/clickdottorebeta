@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="it">
 <head>
-    <script src="cookie-consent.js?v=3"></script>
+    <script src="cookie-consent.js?v=4"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Paga la quota di prenotazione – Click Dottore</title>
@@ -74,7 +74,7 @@
         </div>
     </footer>
     <script type="module">
-        import { api, esc, euro, quando, messaggio } from './app.js?v=9';
+        import { api, esc, quando, messaggio } from './app.js?v=9';
         const $ = (id) => document.getElementById(id);
         const params = new URLSearchParams(location.search);
         const token = params.get('t') || '';

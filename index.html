@@ -15,7 +15,7 @@
         html.con-accesso [data-ospite] { display: none !important; }
         html.con-accesso [data-utente] { display: inline-flex !important; }
     </style>
-    <script src="cookie-consent.js?v=3"></script>
+    <script src="cookie-consent.js?v=4"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Clickdottore.it – Sportello Medico Sanitario</title>
@@ -130,8 +130,8 @@
                     <h1 class="text-3xl sm:text-4xl md:text-5xl font-extrabold text-slate-900 leading-tight mb-4">
                         Prenota la tua visita medica online
                     </h1>
-                    <p class="hero-type" aria-label="Trova un dermatologo, una cardiologa, uno psicologo e tanti altri specialisti">
-                        <span>Trova</span>
+                    <p class="hero-type">
+                        <span>Trova</span><span class="sr-only">un dermatologo, una cardiologa, uno psicologo e tanti altri specialisti</span>
                         <span class="hero-type-box" aria-hidden="true">
                             <span class="hero-type-sizer">un fisioterapista</span>
                             <span class="hero-type-live"><span id="hero-type-word">un dermatologo</span></span>
@@ -276,7 +276,7 @@
                     </ul>
                 </div>
                 <div>
-                    <h4 class="text-white text-sm font-semibold mb-3">Legale & Privacy</h4>
+                    <h4 class="text-white text-sm font-semibold mb-3">Legale &amp; Privacy</h4>
                     <ul class="text-xs space-y-2">
                         <li><a href="privacy.html" class="hover:text-white transition">Privacy Policy (GDPR)</a></li>
                         <li><a href="termini.html" class="hover:text-white transition">Termini e Condizioni</a></li>
@@ -290,7 +290,7 @@
 
     <script src="specializzazioni.js?v=4"></script>
     <script src="prestazioni-catalogo.js?v=4"></script>
-    <script src="suggerimenti-medici.js?v=1"></script>
+    <script src="suggerimenti-medici.js?v=2"></script>
     <script>
         const state = { isAutoSelecting: false };
 

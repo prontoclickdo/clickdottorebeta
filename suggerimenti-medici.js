@@ -4,7 +4,7 @@
     const URL_MEDICI = 'https://awxrrjwzlqghkmsqgkpw.supabase.co/rest/v1/medici_pubblici?select=id,nome,cognome,genere,titolo,specializzazione,citta,prenotabile&order=cognome';
     const CHIAVE = 'sb_publishable_r2K5TaXfKd8Bjj7iQek_Aw_WgIlHDQy';
     const norm = (v) => String(v || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
-        .replace(/['’`´.\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+        .replace(/['’`´.-]+/g, ' ').replace(/\s+/g, ' ').trim();
 
     const titolo = (m) => (m.genere === 'F' ? 'Dott.ssa' : m.genere === 'A' && m.titolo ? m.titolo : 'Dott.');
     let medici = null, attesa = null;

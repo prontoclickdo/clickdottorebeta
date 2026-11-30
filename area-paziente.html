@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="it">
 <head>
-    <script src="cookie-consent.js?v=3"></script>
+    <script src="cookie-consent.js?v=4"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>La mia area – Click Dottore</title>
@@ -38,7 +38,7 @@
         <div id="app" hidden class="space-y-6">
             <section class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                    <h1 id="saluto" class="text-xl font-bold text-slate-900"></h1>
+                    <h1 id="saluto" class="text-xl font-bold text-slate-900"><span class="sr-only">La tua area</span></h1>
                     <p class="text-sm text-slate-500">Cerca lo specialista, scegli l'orario e invia la richiesta: i tuoi dati saranno già compilati.</p>
                 </div>
                 <a href="/" class="shrink-0 inline-flex items-center justify-center gap-2 px-5 py-3 bg-skybrand-500 hover:bg-skybrand-600 text-white font-semibold rounded-xl transition shadow-md shadow-skybrand-500/20"><i class="fa-solid fa-magnifying-glass"></i> Prenota una visita</a>
@@ -85,7 +85,7 @@
         </div>
     </footer>
     <script type="module">
-        import { supabase, api, esc, euro, dataOra, quando, erroriPaziente, messaggio, seguiCambioUtente, sessioneValida } from './app.js?v=9';
+        import { supabase, api, esc, dataOra, quando, erroriPaziente, messaggio, seguiCambioUtente, sessioneValida } from './app.js?v=9';
         seguiCambioUtente();
         const $ = (id) => document.getElementById(id);
 

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="it">
 <head>
-    <script src="cookie-consent.js?v=3"></script>
+    <script src="cookie-consent.js?v=4"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Prenota una visita – Click Dottore</title>
@@ -57,7 +57,7 @@
             <section class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 flex items-center gap-4">
                 <div class="w-14 h-14 rounded-2xl bg-skybrand-50 text-skybrand-500 flex items-center justify-center text-2xl shrink-0"><i class="fa-solid fa-user-doctor"></i></div>
                 <div class="min-w-0">
-                    <h1 id="medico-nome" class="text-lg sm:text-xl font-bold text-slate-900"></h1>
+                    <h1 id="medico-nome" class="text-lg sm:text-xl font-bold text-slate-900"><span class="sr-only">Prenota una visita</span></h1>
                     <p id="medico-info" class="text-sm text-slate-500"></p>
                 </div>
             </section>
@@ -161,7 +161,7 @@
         </div>
     </footer>
     <script type="module">
-        import { supabase, api, esc, euro, data, quando, durata, ticketImporto, ticketDi, htmlCampiPaziente, leggiPaziente, erroriPaziente, messaggio, slotLiberi, selettoreSlot, seguiCambioUtente, sessioneValida } from './app.js?v=9';
+        import { supabase, api, esc, euro, data, quando, durata, ticketImporto, htmlCampiPaziente, leggiPaziente, erroriPaziente, messaggio, slotLiberi, selettoreSlot, seguiCambioUtente, sessioneValida } from './app.js?v=9';
         seguiCambioUtente();
 
         const params = new URLSearchParams(location.search);
@@ -198,7 +198,6 @@
                    <a href="registrati.html" class="px-3.5 py-2 bg-skybrand-500 hover:bg-skybrand-600 text-white font-semibold rounded-xl transition">Registrati</a>`;
         }
 
-        const ticket = (p) => ticketDi(p?.prezzo_visita_cents, importoTicket);
         const infoPrestazione = (p) => [
             `Durata ${durata(p.durata_minuti || 30)}`,
             p.prezzo_visita_cents != null ? `prezzo ${euro(p.prezzo_visita_cents)}` : '',
@@ -293,7 +292,6 @@
 
         async function scegliPrestazione(id) {
             prestazioneId = id;
-            const scelta = prestazioni.find((p) => p.id === id);
             slotScelto = null;
             $('slot').innerHTML = '<p class="text-sm text-slate-500"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Carico gli orari liberi...</p>';
             try {
@@ -362,7 +360,6 @@
             const ordinati = ordinaHub();
             // la scelta è del paziente (obbligatoria): nessun hub selezionato in automatico
             if (hubScelto && !ordinati.some((h) => h.id === hubScelto)) hubScelto = null;
-            const etichetta = luogoPaziente ? `vicino a ${esc(luogoPaziente.nome)}` : 'vicino al medico';
             el.innerHTML = `
                 <label class="block mb-3 relative"><span class="block text-xs font-semibold text-slate-600 mb-1">Il tuo comune (per suggerirti l'hub più comodo)</span>
                     <input id="comune-paziente" type="text" autocomplete="off" value="${esc(luogoPaziente?.etichetta || '')}" placeholder="Es. Matera" class="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-skybrand-200 focus:border-skybrand-400">
