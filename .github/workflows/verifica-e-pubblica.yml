@@ -19,19 +19,19 @@ jobs:
     name: Controlli del codice
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
 
       - name: Tipi TypeScript della funzione api
-        run: deno check supabase/functions/api/index.ts
+        run: deno check --node-modules-dir=none supabase/functions/api/index.ts
 
       - name: Stile della funzione api
         run: deno lint --rules-exclude=no-import-prefix supabase/functions/api/index.ts
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -51,7 +51,7 @@ jobs:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 2
 
