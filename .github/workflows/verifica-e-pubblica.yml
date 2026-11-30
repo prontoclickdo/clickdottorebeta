@@ -1,0 +1,77 @@
+# A ogni modifica: controlla il codice e, se tutto è corretto, pubblica la funzione "api" su Supabase.
+name: Verifica e pubblicazione
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pubblicazione-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verifica:
+    name: Controlli del codice
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Tipi TypeScript della funzione api
+        run: deno check supabase/functions/api/index.ts
+
+      - name: Stile della funzione api
+        run: deno lint --rules-exclude=no-import-prefix supabase/functions/api/index.ts
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installazione strumenti
+        run: npm ci
+
+      - name: Validazione HTML
+        run: npx html-validate "*.html"
+
+      - name: Controllo JavaScript
+        run: npx eslint "*.js"
+
+  pubblica:
+    name: Pubblicazione funzione api
+    needs: verifica
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: La funzione è cambiata?
+        id: modifiche
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || git diff --name-only HEAD~1 HEAD | grep -q '^supabase/functions/'; then
+            echo "pubblica=si" >> "$GITHUB_OUTPUT"
+          else
+            echo "pubblica=no" >> "$GITHUB_OUTPUT"
+            echo "Nessuna modifica alla funzione api: niente da pubblicare."
+          fi
+
+      - uses: supabase/setup-cli@v1
+        if: steps.modifiche.outputs.pubblica == 'si'
+        with:
+          version: latest
+
+      - name: Pubblicazione su Supabase
+        if: steps.modifiche.outputs.pubblica == 'si'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: supabase functions deploy api --project-ref awxrrjwzlqghkmsqgkpw --no-verify-jwt --use-api
