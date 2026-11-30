@@ -74,4 +74,4 @@ jobs:
         if: steps.modifiche.outputs.pubblica == 'si'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-        run: supabase functions deploy api --project-ref awxrrjwzlqghkmsqgkpw --no-verify-jwt --use-api
+        run: supabase functions deploy api --remote=awxrrjwzlqghkmsqgkpw --no-verify-jwt --use-api --yes
