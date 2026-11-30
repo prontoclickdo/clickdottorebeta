@@ -68,7 +68,7 @@ jobs:
       - uses: supabase/setup-cli@v1
         if: steps.modifiche.outputs.pubblica == 'si'
         with:
-          version: latest
+          version: 3.4.0
 
       - name: Pubblicazione su Supabase
         if: steps.modifiche.outputs.pubblica == 'si'
