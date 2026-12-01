@@ -114,6 +114,73 @@ window.SINONIMI_SPECIALIZZAZIONI = {
     'Urologia': ['Andrologia', 'urologo', 'andrologo'],
 };
 
+// Specialisti di ogni specializzazione (forma maschile e, se diversa, femminile):
+// nella casella di ricerca compaiono come voci a sé (es. "Cardiologo") e portano agli stessi medici
+// della specializzazione collegata (es. "Malattie dell’apparato cardiovascolare").
+window.SPECIALISTI = {
+    'Allergologia ed Immunologia clinica': [['Allergologo', 'Allergologa'], ['Immunologo', 'Immunologa']],
+    'Anatomia Patologica': [['Anatomopatologo', 'Anatomopatologa']],
+    'Anestesia Rianimazione, Terapia Intensiva e del dolore': [['Anestesista'], ['Algologo', 'Algologa']],
+    'Audiologia e foniatria': [['Audiologo', 'Audiologa'], ['Foniatra']],
+    'Cardiochirurgia': [['Cardiochirurgo', 'Cardiochirurga']],
+    'Chiropratica': [['Chiropratico']],
+    'Chirurgia Generale': [['Chirurgo', 'Chirurga'], ['Proctologo', 'Proctologa']],
+    'Chirurgia Maxillo-Facciale': [['Chirurgo maxillo-facciale', 'Chirurga maxillo-facciale']],
+    'Chirurgia pediatrica': [['Chirurgo pediatrico', 'Chirurga pediatrica']],
+    'Chirurgia plastica, ricostruttiva ed estetica': [['Chirurgo plastico', 'Chirurga plastica'], ['Chirurgo estetico', 'Chirurga estetica']],
+    'Chirurgia Toracica': [['Chirurgo toracico', 'Chirurga toracica']],
+    'Chirurgia Vascolare': [['Chirurgo vascolare', 'Chirurga vascolare'], ['Angiologo', 'Angiologa']],
+    'Dermatologia e Venereologia': [['Dermatologo', 'Dermatologa'], ['Venereologo', 'Venereologa']],
+    'Ematologia': [['Ematologo', 'Ematologa']],
+    'Endocrinologia e malattie del metabolismo': [['Endocrinologo', 'Endocrinologa'], ['Diabetologo', 'Diabetologa']],
+    'Farmacologia e Tossicologia Clinica': [['Farmacologo', 'Farmacologa'], ['Tossicologo', 'Tossicologa']],
+    'Fisioterapia': [['Fisioterapista']],
+    'Genetica medica': [['Genetista']],
+    'Geriatria': [['Geriatra']],
+    'Ginecologia ed Ostetricia': [['Ginecologo', 'Ginecologa'], ['Ostetrico', 'Ostetrica']],
+    'Gnatologia': [['Gnatologo', 'Gnatologa']],
+    'Igiene e Medicina Preventiva': [['Igienista']],
+    'Logopedia': [['Logopedista']],
+    'Malattie dell’apparato cardiovascolare': [['Cardiologo', 'Cardiologa']],
+    'Malattie dell’apparato digerente': [['Gastroenterologo', 'Gastroenterologa'], ['Epatologo', 'Epatologa']],
+    'Malattie dell’apparato respiratorio': [['Pneumologo', 'Pneumologa']],
+    'Malattie Infettive e Tropicali': [['Infettivologo', 'Infettivologa']],
+    'Medicina d’emergenza-urgenza': [['Medico d’urgenza']],
+    'Medicina del Lavoro': [['Medico del lavoro']],
+    'Medicina dello sport e dell’esercizio fisico': [['Medico dello sport'], ['Medico sportivo']],
+    'Medicina di comunità e delle cure primarie': [['Medico di famiglia'], ['Medico di base']],
+    'Medicina e Cure Palliative': [['Palliativista']],
+    'Medicina fisica e riabilitativa': [['Fisiatra']],
+    'Medicina interna': [['Internista']],
+    'Medicina Legale': [['Medico legale']],
+    'Medicina nucleare': [['Medico nucleare']],
+    'Medicina termale': [['Medico termale']],
+    'Microbiologia e Virologia': [['Microbiologo', 'Microbiologa'], ['Virologo', 'Virologa']],
+    'Nefrologia': [['Nefrologo', 'Nefrologa']],
+    'Neurochirurgia': [['Neurochirurgo', 'Neurochirurga']],
+    'Neurologia': [['Neurologo', 'Neurologa'], ['Neuropsicologo', 'Neuropsicologa']],
+    'Neuropsichiatria infantile': [['Neuropsichiatra infantile']],
+    'Odontoiatria': [['Dentista'], ['Odontoiatra']],
+    'Oftalmologia': [['Oculista'], ['Oftalmologo', 'Oftalmologa'], ['Ortottista']],
+    'Oncologia medica': [['Oncologo', 'Oncologa']],
+    'Ortodonzia': [['Ortodontista']],
+    'Ortopedia e traumatologia': [['Ortopedico', 'Ortopedica'], ['Traumatologo', 'Traumatologa']],
+    'Osteopatia': [['Osteopata']],
+    'Otorinolaringoiatria': [['Otorinolaringoiatra'], ['Otorino']],
+    'Patologia Clinica e Biochimica Clinica': [['Patologo clinico', 'Patologa clinica']],
+    'Pediatria': [['Pediatra']],
+    'Podologia': [['Podologo', 'Podologa']],
+    'Psichiatria': [['Psichiatra']],
+    'Psicologia': [['Psicologo', 'Psicologa']],
+    'Psicoterapia': [['Psicoterapeuta']],
+    'Radiodiagnostica': [['Radiologo', 'Radiologa']],
+    'Radioterapia': [['Radioterapista']],
+    'Reumatologia': [['Reumatologo', 'Reumatologa']],
+    'Scienza dell’alimentazione': [['Nutrizionista'], ['Dietologo', 'Dietologa'], ['Dietista']],
+    'Senologia': [['Senologo', 'Senologa']],
+    'Urologia': [['Urologo', 'Urologa'], ['Andrologo', 'Androloga']],
+};
+
 // Specializzazione dell'elenco corrispondente a un testo: nome attuale, nome precedente o sinonimo
 // (senza distinguere maiuscole, accenti e apostrofi). Restituisce null se non corrisponde a nessuna.
 window.specializzazioneDa = (function () {
@@ -123,5 +190,6 @@ window.specializzazioneDa = (function () {
     window.SPECIALIZZAZIONI.forEach((s) => mappa.set(norm(s), s));
     Object.entries(window.SPECIALIZZAZIONI_PRECEDENTI).forEach(([v, s]) => { if (!mappa.has(norm(v))) mappa.set(norm(v), s); });
     Object.entries(window.SINONIMI_SPECIALIZZAZIONI).forEach(([s, l]) => l.forEach((x) => { if (!mappa.has(norm(x))) mappa.set(norm(x), s); }));
+    Object.entries(window.SPECIALISTI).forEach(([s, l]) => l.flat().forEach((x) => { if (!mappa.has(norm(x))) mappa.set(norm(x), s); }));
     return (testo) => mappa.get(norm(testo)) || null;
 })();

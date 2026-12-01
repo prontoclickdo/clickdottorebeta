@@ -78,7 +78,7 @@
         </div>
     </footer>
 
-    <script src="specializzazioni.js?v=4"></script>
+    <script src="specializzazioni.js?v=5"></script>
     <script src="prestazioni-catalogo.js?v=4"></script>
     <script src="suggerimenti-medici.js?v=2"></script>
     <script type="module">
@@ -118,7 +118,7 @@
         const norm = (v) => String(v || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/['’`´.\-]+/g, ' ').replace(/\s+/g, ' ').trim();
         const perNome = (a, b) => a.nome.localeCompare(b.nome, 'it', { sensitivity: 'base' });
         const voci = [
-            ...(window.SPECIALIZZAZIONI || []).map((nome) => ({ nome, tipo: '', sinonimi: ((window.SINONIMI_SPECIALIZZAZIONI || {})[nome] || []).map((x) => [x, norm(x)]) })),
+            ...(window.SPECIALIZZAZIONI || []).map((nome) => ({ nome, tipo: '', sinonimi: [...((window.SINONIMI_SPECIALIZZAZIONI || {})[nome] || []), ...((window.SPECIALISTI || {})[nome] || []).flat()].map((x) => [x, norm(x)]) })),
             ...(() => {
                 const m = new Map();
                 Object.values(window.CATALOGO_PRESTAZIONI || {}).forEach((l) => l.forEach(([nome]) => { if (!m.has(nome.toLowerCase())) m.set(nome.toLowerCase(), { nome, tipo: 'Prestazione' }); }));
@@ -159,13 +159,20 @@
                     const sin = v.sinonimi.find(([, n]) => n.startsWith(t) || n.split(/[\s(\/,]+/).some((w) => w.startsWith(t)));
                     return sin ? { ...v, via: sin[0] } : null;
                 }).filter(Boolean);
+                // specialisti (es. "Cardiologo"): voci a sé, con la forma digitata (es. "Cardiologa")
+                const specialisti = Object.values(window.SPECIALISTI || {}).flat().map((forme) => {
+                    const f = forme.find((x) => norm(x).startsWith(t)) || forme.find((x) => norm(x).split(/[\s(\/,]+/).some((w) => w.startsWith(t)));
+                    return f ? { nome: f, tipo: '', inizio: norm(f).startsWith(t) } : null;
+                }).filter(Boolean);
+                inizio.push(...specialisti.filter((v) => v.inizio));
+                parola.push(...specialisti.filter((v) => !v.inizio));
                 const SM = window.SuggerimentiMedici;
                 if (SM && !SM.pronti()) SM.quandoPronti(() => { if (document.activeElement === $('q')) suggerisci('q'); });
                 const medici = SM ? SM.trova(testo).slice(0, 8).map((m) => ({
                     link: SM.link(m), tag: 'Medico',
                     testo: `<i class="fa-solid fa-user-doctor text-skybrand-500 mr-2"></i><span class="font-semibold text-slate-800">${esc(m.etichetta)}</span><span class="block text-xs text-slate-500 ml-6">${esc(SM.dettagli(m))}</span>`,
                 })) : [];
-                elenco = [...medici, ...[...inizio.filter((v) => !v.tipo).sort(perNome), ...parola.filter((v) => !v.tipo).sort(perNome), ...perSinonimo.sort(perNome), ...inizio.filter((v) => v.tipo).sort(perNome), ...parola.filter((v) => v.tipo).sort(perNome)].slice(0, 40).map((v) => ({ valore: v.nome, testo: esc(v.nome), tag: v.via || v.tipo }))];
+                elenco = [...medici, ...[...inizio.filter((v) => !v.tipo).sort(perNome), ...parola.filter((v) => !v.tipo).sort(perNome), ...perSinonimo.sort(perNome), ...inizio.filter((v) => v.tipo).sort(perNome), ...parola.filter((v) => v.tipo).sort(perNome)].slice(0, 40).map((v) => ({ valore: v.nome, testo: esc(v.nome), tag: v.tipo }))];
             } else {
                 if (!comuni) { caricaComuni(); return; }
                 if (/^\d+$/.test(t)) {

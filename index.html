@@ -288,7 +288,7 @@
         </div>
     </footer>
 
-    <script src="specializzazioni.js?v=4"></script>
+    <script src="specializzazioni.js?v=5"></script>
     <script src="prestazioni-catalogo.js?v=4"></script>
     <script src="suggerimenti-medici.js?v=2"></script>
     <script>
@@ -316,6 +316,9 @@
         // ogni specializzazione con i suoi sinonimi (nomi precedenti e parole d'uso comune, es. "cardiologo"), già normalizzati
         const SINONIMI = window.SINONIMI_SPECIALIZZAZIONI || {};
         const SPECIALTIES = RAW_SPECIALTIES.map((name) => ({ name, sinonimi: (SINONIMI[name] || []).map((v) => [v, normalizeText(v)]) }));
+        // specialisti (es. "Cardiologo"): voci a sé nei suggerimenti, collegate alla loro specializzazione
+        const SPECIALISTI = Object.entries(window.SPECIALISTI || {}).flatMap(([spec, elenco]) =>
+            elenco.map((forme) => ({ spec, forme: forme.map((f) => [f, normalizeText(f)]) })));
         // prestazioni del listino (senza doppioni), cercabili dalla stessa casella
         const PRESTAZIONI = (() => {
             const viste = new Map();
@@ -596,10 +599,18 @@
                     if (name.startsWith(query)) startsWith.push(s);
                     else if (name.split(/[\s(\/,'’-]+/).some((w) => w.startsWith(query))) wordStart.push(s);
                     else {
-                        // es. "cardiolog" trova "Malattie dell’apparato cardiovascolare" (con l'indicazione "Cardiologia")
-                        const sin = s.sinonimi.find(([, n]) => n.startsWith(query) || n.split(/[\s(\/,'’-]+/).some((w) => w.startsWith(query)));
-                        if (sin) perSinonimo.push({ ...s, via: sin[0] });
+                        // es. "cardiolog" trova anche "Malattie dell’apparato cardiovascolare", la specializzazione collegata
+                        const sin = s.sinonimi.find(([, n]) => n.startsWith(query) || n.split(/[\s(\/,'’-]+/).some((w) => w.startsWith(query)))
+                            || SPECIALISTI.some((v) => v.spec === s.name && v.forme.some(([, n]) => n.startsWith(query)));
+                        if (sin) perSinonimo.push(s);
                     }
+                });
+                // specialisti: compare la forma digitata (es. "Cardiologa"), altrimenti la prima (es. "Cardiologo")
+                SPECIALISTI.forEach((v) => {
+                    const inizio = v.forme.find(([, n]) => n.startsWith(query));
+                    const parola = !inizio && v.forme.find(([, n]) => n.split(/[\s(\/,'’-]+/).some((w) => w.startsWith(query)));
+                    if (inizio) startsWith.push({ name: inizio[0] });
+                    else if (parola) wordStart.push({ name: parola[0] });
                 });
                 // poi le prestazioni, con lo stesso criterio
                 const prestInizio = [];
@@ -658,10 +669,10 @@
                 label.textContent = specialty.name;
 
                 row.append(label);
-                if (specialty.prestazione || specialty.via) {
+                if (specialty.prestazione) {
                     const tag = document.createElement('span');
                     tag.className = 'shrink-0 text-[11px] font-semibold text-slate-400';
-                    tag.textContent = specialty.prestazione ? 'Prestazione' : specialty.via;
+                    tag.textContent = 'Prestazione';
                     row.append(tag);
                 }
                 container.appendChild(row);
