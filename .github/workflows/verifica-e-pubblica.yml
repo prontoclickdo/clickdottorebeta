@@ -43,22 +43,45 @@ jobs:
         run: npx html-validate "*.html"
 
       - name: Controllo JavaScript
-        run: npx eslint "*.js"
+        run: npx eslint "*.js" "js/*.js" "functions/*.js"
+
+      - name: Niente script dentro le pagine (richiesto dalla Content Security Policy)
+        run: |
+          if grep -nE '<script( type="module")?>' *.html || grep -nE '\son[a-z]+="' *.html; then
+            echo "Ci sono script o attributi on...= dentro le pagine: spostali in js/ (python3 scripts/estrai-script-inline.py)"
+            exit 1
+          fi
+
+      - name: Versioni degli script aggiornate
+        run: |
+          python3 scripts/aggiorna-versioni.py
+          git diff --exit-code -- '*.html' || { echo "Esegui python3 scripts/aggiorna-versioni.py e salva le pagine aggiornate"; exit 1; }
 
   pubblica:
     name: Pubblicazione funzione api
     needs: verifica
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    # ambiente GitHub "produzione": in Settings > Environments si può chiedere un'approvazione manuale
+    # prima di ogni pubblicazione della funzione (Required reviewers)
+    environment: produzione
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 2
+          fetch-depth: 0
 
       - name: La funzione è cambiata?
         id: modifiche
+        env:
+          PRIMA: ${{ github.event.before }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || git diff --name-only HEAD~1 HEAD | grep -q '^supabase/functions/'; then
+          # tutti i commit arrivati con questo invio, non solo l'ultimo
+          if [ -n "$PRIMA" ] && [ "$PRIMA" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$PRIMA" 2>/dev/null; then
+            BASE="$PRIMA"
+          else
+            BASE="HEAD~1"
+          fi
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || git diff --name-only "$BASE" HEAD | grep -q '^supabase/functions/'; then
             echo "pubblica=si" >> "$GITHUB_OUTPUT"
           else
             echo "pubblica=no" >> "$GITHUB_OUTPUT"

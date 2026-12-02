@@ -2,8 +2,6 @@ User-agent: *
 # Su Google va indicizzata solo la pagina principale (https://www.clickdottore.it/):
 # tutte le altre pagine hanno il meta "noindex" e NON vanno bloccate qui,
 # altrimenti i motori di ricerca non potrebbero leggerlo.
-Disallow: /supabase/
-Disallow: /vendor-src/
-Disallow: /node_modules/
+Disallow:
 
 Sitemap: https://www.clickdottore.it/sitemap.xml

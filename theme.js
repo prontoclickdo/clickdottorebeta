@@ -101,3 +101,20 @@
         root.classList.remove('ripristino');
     }
 })();
+
+// Pulsanti "Stampa" (attributo data-stampa): sostituiscono i vecchi onclick="window.print()",
+// non ammessi dalla Content Security Policy del sito
+document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('[data-stampa]') : null;
+    if (b) { e.preventDefault(); window.print(); }
+});
+
+// Altri comportamenti comuni a tutte le pagine (al posto degli attributi onclick):
+//   data-ricarica         ricarica la pagina
+//   data-ritorno-ricerca  ricorda che si torna alla ricerca (per ripristinare risultati e posizione)
+document.addEventListener('click', function (e) {
+    var el = e.target && e.target.closest ? e.target.closest('[data-ricarica], [data-ritorno-ricerca]') : null;
+    if (!el) return;
+    if (el.hasAttribute('data-ricarica')) { e.preventDefault(); location.reload(); return; }
+    try { sessionStorage.setItem('cd_ritorno_ricerca', String(Date.now())); } catch (err) { /* memoria non disponibile */ }
+});

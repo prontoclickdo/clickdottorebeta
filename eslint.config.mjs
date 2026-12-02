@@ -13,4 +13,15 @@ export default [
       "no-empty": ["error", { allowEmptyCatch: true }],
     },
   },
+  {
+    // script "classici" delle pagine (non moduli): le funzioni dichiarate sono globali e usate anche da altri script
+    files: ["js/index-1.js", "js/index-2.js", "js/index-3.js", "js/index-4.js", "js/index-6.js", "js/lavora-con-noi-1.js", "theme.js", "cookie-consent.js"],
+    languageOptions: { sourceType: "script" },
+    rules: { "no-unused-vars": ["error", { vars: "local", args: "none", caughtErrors: "none" }] },
+  },
+  {
+    // funzioni di Cloudflare Pages (eseguite sui server di Cloudflare)
+    files: ["functions/**/*.js"],
+    languageOptions: { globals: { ...globals.serviceworker } },
+  },
 ];

@@ -3,7 +3,7 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
     // tutte le pagine e tutti gli script: molte classi sono scritte nel JavaScript
-    content: ['./*.html', './*.js', '!./tailwind.config.js'],
+    content: ['./*.html', './*.js', './js/*.js', '!./tailwind.config.js'],
     theme: {
         extend: {
             fontFamily: {

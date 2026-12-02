@@ -16,10 +16,11 @@
 //   POST /api/recupero-password       link per reimpostare la password
 //   POST /api/registrati              registrazione del paziente (email di conferma)
 //   POST /api/aggiorna-profilo        il paziente aggiorna i propri dati
-//   GET  /api/captcha                 domanda di verifica per il modulo Lavora con noi
+//   POST /api/elimina-account         il paziente cancella il proprio account
+//   GET  /api/captcha                 domanda di verifica (monouso) per registrazione e Lavora con noi
 //   POST /api/candidatura             richiesta di adesione di un medico o di un hub
 //   POST /api/promemoria              promemoria al paziente il giorno prima della visita (chiamato ogni ora da pg_cron;
-//                                     richiede l'intestazione x-cron-secret, vedi supabase/segreto-cron.sql)
+//                                     richiede l'intestazione x-cron-secret, vedi supabase/storico/segreto-cron.sql)
 //   POST /api/stato-abbonamento       stato dell'abbonamento mensile del medico o dell'hub
 //   POST /api/collega-stripe          l'hub collega o completa il proprio conto Stripe (Stripe Connect)
 //   POST /api/stato-stripe-hub        stato del conto Stripe collegato dell'hub
@@ -32,7 +33,11 @@
 //
 // Segreti richiesti (Edge Functions > Secrets):
 //   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, RESEND_API_KEY
+// Consigliati: STRIPE_WEBHOOK_SECRET_CONNECT (webhook dei conti collegati degli hub),
+//   CAPTCHA_SECRET (chiave per captcha e impronte; altrimenti si usa la chiave segreta del progetto)
 // Facoltativi: EMAIL_FROM, EMAIL_REPLY_TO, SITE_URL
+// Limiti anti-abuso: tabella public.limiti_richieste e funzione public.consuma_limite
+//   (supabase/migrations/20261202200000_sicurezza_prima_apertura.sql)
 // =====================================================================
 
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -160,6 +165,59 @@ async function registra(utente: string | null, azione: string, prenotazione_id: 
 }
 
 // ---------------------------------------------------------------------
+// Limiti anti-abuso
+// ---------------------------------------------------------------------
+// Chiave segreta per impronte (IP, email) e captcha: CAPTCHA_SECRET se impostata, altrimenti la chiave
+// segreta del progetto. Senza nessuna delle due le funzioni che ne dipendono si rifiutano di partire.
+function chiaveInterna(): string {
+  return Deno.env.get("CAPTCHA_SECRET") || secretKey();
+}
+
+async function hmacHex(testoDaFirmare: string, prefisso: string): Promise<string> {
+  const segreto = chiaveInterna();
+  if (!segreto) throw new HttpError(503, "Servizio non configurato correttamente, riprova più tardi");
+  const chiave = await crypto.subtle.importKey("raw", new TextEncoder().encode(`${prefisso}:${segreto}`),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const firma = await crypto.subtle.sign("HMAC", chiave, new TextEncoder().encode(testoDaFirmare));
+  return Array.from(new Uint8Array(firma)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// confronto a tempo costante di due stringhe
+function ugualiSicuro(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
+// Indirizzo IP di chi chiama (null se non disponibile): non viene mai salvato in chiaro, solo come impronta
+function ipCliente(req: Request): string | null {
+  const ip = req.headers.get("cf-connecting-ip") ?? req.headers.get("x-real-ip") ??
+    (req.headers.get("x-forwarded-for") ?? "").split(",")[0];
+  const pulito = String(ip ?? "").trim();
+  return pulito && pulito.length <= 64 ? pulito : null;
+}
+
+const impronta = async (valore: string) => (await hmacHex(valore.toLowerCase(), "impronta")).slice(0, 32);
+
+// Conta una richiesta: false se il limite della finestra è superato. Se il database non ha ancora
+// il limitatore (migrazione non eseguita) o non risponde, la richiesta passa (e lo si segnala nei log).
+async function entroLimite(chiave: string, max: number, secondi: number): Promise<boolean> {
+  const { data, error } = await db.rpc("consuma_limite", { p_chiave: chiave, p_max: max, p_secondi: secondi });
+  if (error) { console.warn("Limitatore non disponibile", error.message); return true; }
+  return data !== false;
+}
+
+// Limite per indirizzo IP di chi chiama (se l'IP non è noto si applicano solo gli altri limiti)
+async function limitePerIp(req: Request, nome: string, max: number, secondi: number, messaggio: string) {
+  const ip = ipCliente(req);
+  if (!ip) return;
+  if (!(await entroLimite(`${nome}:ip:${await impronta(ip)}`, max, secondi))) throw new HttpError(429, messaggio);
+}
+
+const TROPPE_RICHIESTE = "Troppe richieste in poco tempo: riprova tra qualche minuto";
+
+// ---------------------------------------------------------------------
 // Utente autenticato (personale)
 // ---------------------------------------------------------------------
 type Profilo = {
@@ -244,7 +302,8 @@ function appiattisci(obj: unknown, prefisso: string, out: URLSearchParams) {
 }
 
 // account: conto Stripe collegato di un hub (Stripe Connect) su cui eseguire la chiamata
-async function stripe(metodo: "GET" | "POST", percorso: string, params?: Record<string, unknown>, account?: string | null) {
+// idempotenza: con la stessa chiave Stripe esegue l'operazione una sola volta (es. un rimborso chiesto due volte)
+async function stripe(metodo: "GET" | "POST", percorso: string, params?: Record<string, unknown>, account?: string | null, idempotenza?: string) {
   const key = Deno.env.get("STRIPE_SECRET_KEY");
   if (!key) throw new HttpError(503, "Pagamenti non ancora configurati");
   const body = new URLSearchParams();
@@ -255,6 +314,7 @@ async function stripe(metodo: "GET" | "POST", percorso: string, params?: Record<
     headers: {
       Authorization: `Bearer ${key}`, "Content-Type": "application/x-www-form-urlencoded",
       ...(account ? { "Stripe-Account": account } : {}),
+      ...(idempotenza && metodo === "POST" ? { "Idempotency-Key": idempotenza } : {}),
     },
     body: metodo === "POST" ? body : undefined,
   });
@@ -268,9 +328,13 @@ async function stripe(metodo: "GET" | "POST", percorso: string, params?: Record<
   return dati;
 }
 
+// Due endpoint possono usare questo percorso, ciascuno con il proprio segreto:
+//   STRIPE_WEBHOOK_SECRET          eventi del conto Click Dottore (abbonamenti)
+//   STRIPE_WEBHOOK_SECRET_CONNECT  eventi dei conti collegati degli hub (pagamenti dei ticket, stato del conto)
 async function firmaStripeValida(raw: string, header: string | null): Promise<boolean> {
-  const secret = Deno.env.get("STRIPE_WEBHOOK_SECRET");
-  if (!secret || !header) return false;
+  const segreti = [Deno.env.get("STRIPE_WEBHOOK_SECRET"), Deno.env.get("STRIPE_WEBHOOK_SECRET_CONNECT")]
+    .filter((s): s is string => !!s);
+  if (!segreti.length || !header) return false;
   const parti = Object.fromEntries(
     header.split(",").map((p) => p.split("=")).filter((p) => p.length === 2).map(([k, v]) => [k.trim(), v.trim()]),
   );
@@ -278,19 +342,15 @@ async function firmaStripeValida(raw: string, header: string | null): Promise<bo
   const t = parti["t"];
   if (!t || !firme.length) return false;
   if (Math.abs(Date.now() / 1000 - Number(t)) > 300) return false;
-  const chiave = await crypto.subtle.importKey(
-    "raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
-  );
-  const sig = await crypto.subtle.sign("HMAC", chiave, new TextEncoder().encode(`${t}.${raw}`));
-  const atteso = Array.from(new Uint8Array(sig)).map((b) => b.toString(16).padStart(2, "0")).join("");
-  // confronto a tempo costante
-  const uguale = (a: string, b: string) => {
-    if (a.length !== b.length) return false;
-    let d = 0;
-    for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
-    return d === 0;
-  };
-  return firme.some((f) => uguale(f, atteso));
+  for (const secret of segreti) {
+    const chiave = await crypto.subtle.importKey(
+      "raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
+    );
+    const sig = await crypto.subtle.sign("HMAC", chiave, new TextEncoder().encode(`${t}.${raw}`));
+    const atteso = Array.from(new Uint8Array(sig)).map((b) => b.toString(16).padStart(2, "0")).join("");
+    if (firme.some((f) => ugualiSicuro(f, atteso))) return true;
+  }
+  return false;
 }
 
 // ---------------------------------------------------------------------
@@ -737,7 +797,8 @@ async function confermaPagamento(prenotazioneId: string, sessionId: string, paym
         .contains("dettagli", { payment_intent: paymentIntent }).maybeSingle();
       if (!fatto) {
         try {
-          await stripe("POST", "refunds", { payment_intent: paymentIntent, metadata: { prenotazione_id: gia.id } }, gia.stripe_account_id);
+          await stripe("POST", "refunds", { payment_intent: paymentIntent, metadata: { prenotazione_id: gia.id } }, gia.stripe_account_id,
+            `rimborso-${gia.id}-${paymentIntent}`);
           await registra(null, "rimborso_doppio", gia.id, { payment_intent: paymentIntent });
         } catch (e) { console.error("Rimborso del doppio pagamento non riuscito", e); }
       }
@@ -748,7 +809,10 @@ async function confermaPagamento(prenotazioneId: string, sessionId: string, paym
     const p = await caricaPrenotazione(r.r_id);
     if (p.canale === "online" && p.stato !== "confermata") {
       // pagata dopo la scadenza e orario non più libero: rimborso automatico
-      if (paymentIntent) await stripe("POST", "refunds", { payment_intent: paymentIntent, metadata: { prenotazione_id: p.id } }, p.stripe_account_id);
+      if (paymentIntent) {
+        await stripe("POST", "refunds", { payment_intent: paymentIntent, metadata: { prenotazione_id: p.id } }, p.stripe_account_id,
+          `rimborso-${p.id}-${paymentIntent}`);
+      }
       await db.from("prenotazioni").update({ stato: "rimborsata", aggiornata_il: new Date().toISOString() }).eq("id", p.id);
       await inviaEmail(p.paziente_email, `Pagamento rimborsato ${p.codice}`, layoutEmail("Pagamento rimborsato", `
         <p>Gentile ${esc(p.paziente_nome)} ${esc(p.paziente_cognome)},<br>il pagamento è arrivato dopo la scadenza e nel frattempo l'orario
@@ -776,6 +840,7 @@ async function confermaPagamento(prenotazioneId: string, sessionId: string, paym
 }
 
 async function statoPrenotazione(req: Request) {
+  await limitePerIp(req, "stato-prenotazione", 60, 600, TROPPE_RICHIESTE);
   const sessionId = new URL(req.url).searchParams.get("session_id") ?? "";
   if (!/^cs_(test|live)_[A-Za-z0-9]+$/.test(sessionId)) throw new HttpError(400, "Sessione non valida");
   const campi = "id, codice, stato, canale, quota_cents, pagata_il, visita_il, stripe_account_id, medico:medici(nome, cognome, genere, titolo, specializzazione, citta, indirizzo), prestazione:prestazioni(nome)";
@@ -795,25 +860,51 @@ async function statoPrenotazione(req: Request) {
   });
 }
 
-// I pagamenti sui conti degli hub non arrivano al webhook di Click Dottore: ogni 5 minuti pg_cron
-// chiama questo percorso, che controlla con Stripe le sessioni di pagamento ancora aperte
+// Rete di sicurezza per i pagamenti sui conti degli hub: di norma arrivano subito dal webhook dei conti
+// collegati (STRIPE_WEBHOOK_SECRET_CONNECT); ogni 5 minuti pg_cron chiama comunque questo percorso, che
+// controlla con Stripe le sessioni di pagamento ancora aperte, a gruppi, dalla meno recente
 async function verificaPagamenti(req: Request) {
   await soloCron(req);
-  const da = new Date(Date.now() - 3 * 24 * ORA).toISOString();
+  const da = new Date(Date.now() - 7 * 24 * ORA).toISOString();
+  const PER_GIRO = 200;
   const { data: righe } = await db.from("prenotazioni").select("id, stripe_session_id, stripe_account_id")
     .is("pagata_il", null).not("stripe_session_id", "is", null).not("stripe_account_id", "is", null)
-    .gte("aggiornata_il", da).limit(50);
-  let confermati = 0;
+    .gte("aggiornata_il", da).order("aggiornata_il", { ascending: true }).limit(PER_GIRO);
+  let confermati = 0, chiuse = 0;
+  const inizio = Date.now();
   for (const r of righe ?? []) {
+    if (Date.now() - inizio > 100_000) break;   // il resto al prossimo giro
     try {
       const s = await stripe("GET", `checkout/sessions/${r.stripe_session_id}`, undefined, r.stripe_account_id);
       if (s.payment_status === "paid") {
         await confermaPagamento(r.id, s.id, s.payment_intent ?? null);
         confermati++;
+      } else if (s.status === "expired") {
+        // sessione scaduta senza pagamento: non serve più controllarla (aggiornata_il resta com'era)
+        await db.from("prenotazioni").update({ stripe_session_id: null }).eq("id", r.id).eq("stripe_session_id", s.id).is("pagata_il", null);
+        chiuse++;
       }
     } catch (e) { console.error("Verifica pagamento non riuscita", r.id, e); }
   }
-  return json(req, { controllate: righe?.length ?? 0, confermati });
+  if ((righe?.length ?? 0) >= PER_GIRO) console.warn("Verifica pagamenti: più di", PER_GIRO, "sessioni aperte, si continua al prossimo giro");
+  return json(req, { controllate: righe?.length ?? 0, confermati, chiuse });
+}
+
+// Evento di un conto collegato (hub): il pagamento vale solo se è avvenuto sul conto dell'hub
+// che gestisce quella prenotazione, per l'importo del ticket
+async function pagamentoSuContoHub(evento: R) {
+  const s = evento.data?.object ?? {};
+  const pid = s.metadata?.prenotazione_id ?? s.client_reference_id;
+  if (!pid || !/^[0-9a-f-]{36}$/i.test(String(pid))) return;
+  const { data: p } = await db.from("prenotazioni").select("id, quota_cents, stripe_account_id, hub:hub(stripe_account_id)").eq("id", pid).maybeSingle();
+  if (!p) return;
+  // deno-lint-ignore no-explicit-any
+  const contoAtteso = p.stripe_account_id ?? (p as any).hub?.stripe_account_id ?? null;
+  if (!contoAtteso || contoAtteso !== evento.account || s.amount_total !== p.quota_cents || String(s.currency).toLowerCase() !== "eur") {
+    console.warn("Pagamento su conto collegato non riconosciuto", { prenotazione: pid, conto: evento.account, sessione: s.id });
+    return;
+  }
+  await confermaPagamento(p.id, s.id, s.payment_intent ?? null);
 }
 
 async function stripeWebhook(req: Request) {
@@ -823,6 +914,16 @@ async function stripeWebhook(req: Request) {
   }
   const evento = JSON.parse(raw);
   const s = evento.data?.object ?? {};
+  if (evento.account) {
+    // eventi dei conti collegati degli hub
+    if (evento.type === "account.updated" && s.id === evento.account) {
+      await db.from("hub").update({ stripe_pronto: !!s.charges_enabled }).eq("stripe_account_id", evento.account);
+    } else if (s.object === "checkout.session" && s.mode === "payment" &&
+        ((evento.type === "checkout.session.completed" && s.payment_status === "paid") || evento.type === "checkout.session.async_payment_succeeded")) {
+      await pagamentoSuContoHub(evento);
+    }
+    return new Response("ok", { status: 200 });
+  }
   if (String(evento.type).startsWith("customer.subscription.")) {
     // rileggo l'abbonamento da Stripe: gli eventi possono arrivare in ordine diverso
     await sincronizzaAbbonamento(s.id ? await stripe("GET", `subscriptions/${s.id}`) : s);
@@ -854,11 +955,24 @@ async function richiestaOnline(req: Request) {
   consensi(body);
   const note = testo(body.note, "note", 500, false) || null;
 
+  // limiti anti-abuso: nessuno deve poter tenere occupati in massa gli orari dei medici
+  await limitePerIp(req, "richiesta-online", 10, 3600, "Troppe richieste di prenotazione da questa connessione: riprova tra un'ora");
+  if (!(await entroLimite(`richiesta-online:paziente:${paziente_id}`, 15, 86400))) {
+    throw new HttpError(429, "Hai inviato troppe richieste oggi: riprova domani o contatta l'assistenza");
+  }
   const { count } = await db.from("prenotazioni").select("id", { count: "exact", head: true })
     .eq("paziente_id", paziente_id).in("stato", ["richiesta", "da_pagare"]);
   if ((count ?? 0) >= 5) throw new HttpError(429, "Hai già 5 richieste in attesa: aspetta la risposta dei medici o annullane qualcuna");
+  const { count: perCf } = await db.from("prenotazioni").select("id", { count: "exact", head: true })
+    .eq("paziente_codice_fiscale", paziente.codice_fiscale).in("stato", ["richiesta", "da_pagare"]);
+  if ((perCf ?? 0) >= 5) throw new HttpError(429, "Ci sono già 5 richieste in attesa per questo codice fiscale: aspetta la risposta dei medici o annullane qualcuna");
 
   const slot = await verificaSlot(prestazione_id, body.inizio);
+  const { count: stessoMedico } = await db.from("prenotazioni").select("id", { count: "exact", head: true })
+    .eq("paziente_id", paziente_id).eq("medico_id", slot.medico_id).in("stato", ["richiesta", "da_pagare"]);
+  if ((stessoMedico ?? 0) >= 2) {
+    throw new HttpError(429, "Hai già 2 richieste in attesa con questo medico: aspetta la sua risposta o annullane una prima di chiedere un altro orario");
+  }
   const quota = await ticketPrestazione(prestazione_id);
   // hub che gestisce la richiesta e incassa il ticket (obbligatorio: il codice della prenotazione comincia con il suo):
   // sempre quello scelto dal paziente, anche se il medico prenotato fa a sua volta da hub
@@ -902,6 +1016,7 @@ async function paga(req: Request) {
   const body = await req.json().catch(() => ({}));
   const id = uuid(body.id, "prenotazione");
   await db.rpc("scadi_prenotazioni");
+  if (!(await entroLimite(`paga:paziente:${paziente_id}`, 20, 3600))) throw new HttpError(429, TROPPE_RICHIESTE);
   const p = await caricaPrenotazione(id);
   if (p.paziente_id !== paziente_id) throw new HttpError(404, "Prenotazione non trovata");
   if (p.pagata_il) throw new HttpError(409, "La quota è già stata pagata");
@@ -931,6 +1046,7 @@ async function paga(req: Request) {
 //   causa "paziente": ripensamento del paziente -> rimborso solo con almeno 48 ore di preavviso
 //   causa "struttura": il medico o la struttura non possono erogare la visita -> rimborso
 type EsitoRimborso = "nessun_pagamento" | "stripe" | "hub" | "trattenuta";
+const MODIFICATA_NEL_FRATTEMPO = "Nel frattempo la prenotazione è stata modificata da un'altra persona: ricarica la pagina e controlla il suo stato";
 async function eseguiAnnullamento(p: Pren, causa: "paziente" | "struttura", motivo: string | null, utenteId: string | null): Promise<EsitoRimborso> {
   let esito: EsitoRimborso;
   if (!p.pagata_il) esito = "nessun_pagamento";
@@ -938,14 +1054,18 @@ async function eseguiAnnullamento(p: Pren, causa: "paziente" | "struttura", moti
   else if (p.stripe_payment_intent && (p.stripe_account_id || p.incassata_da === "click_dottore")) esito = "stripe";
   else esito = "hub";
   if (esito === "stripe") {
-    // pagamento sul conto dell'hub: il rimborso parte da lì
-    await stripe("POST", "refunds", { payment_intent: p.stripe_payment_intent, metadata: { prenotazione_id: p.id } }, p.stripe_account_id);
+    // pagamento sul conto dell'hub: il rimborso parte da lì. La chiave di idempotenza impedisce un doppio
+    // rimborso se due persone annullano nello stesso momento (Stripe esegue la seconda richiesta come la prima)
+    await stripe("POST", "refunds", { payment_intent: p.stripe_payment_intent, metadata: { prenotazione_id: p.id } }, p.stripe_account_id,
+      `rimborso-${p.id}-${p.stripe_payment_intent}`);
   }
-  const { error } = await db.from("prenotazioni").update({
+  // aggiornamento solo se nel frattempo nessun altro ha cambiato lo stato della prenotazione
+  const { data: fatta, error } = await db.from("prenotazioni").update({
     stato: esito === "stripe" ? "rimborsata" : "annullata", scadenza: null,
     quota_trattenuta: esito === "trattenuta", nota_medico: motivo ?? p.nota_medico, aggiornata_il: new Date().toISOString(),
-  }).eq("id", p.id);
+  }).eq("id", p.id).eq("stato", p.stato).select("id").maybeSingle();
   if (error) { console.error(error); throw new HttpError(500, "Annullamento non riuscito"); }
+  if (!fatta) throw new HttpError(409, MODIFICATA_NEL_FRATTEMPO);
   await registra(utenteId, "annulla", p.id, { causa, esito });
   return esito;
 }
@@ -1017,6 +1137,7 @@ async function prenotazioneDaToken(token: string) {
 }
 
 async function infoBollettino(req: Request) {
+  await limitePerIp(req, "info-bollettino", 60, 600, TROPPE_RICHIESTE);
   const p = await prenotazioneDaToken(new URL(req.url).searchParams.get("t") ?? "");
   return json(req, {
     codice: p.codice, stato: p.stato, pagata: !!p.pagata_il, quota_cents: p.quota_cents, visita_il: p.visita_il,
@@ -1030,6 +1151,7 @@ async function infoBollettino(req: Request) {
 
 async function pagaBollettino(req: Request) {
   const body = await req.json().catch(() => ({}));
+  await limitePerIp(req, "paga-bollettino", 10, 600, TROPPE_RICHIESTE);
   const token = String(body.t ?? "");
   const p = await prenotazioneDaToken(token);
   if (p.pagata_il) throw new HttpError(409, "La quota è già stata pagata");
@@ -1102,9 +1224,15 @@ async function aggiornaPrenotazione(req: Request) {
   if (!eAdmin && !eMedico && !eHub) throw new HttpError(403, "Non puoi modificare questa prenotazione");
 
   const ora = new Date().toISOString();
+  // l'aggiornamento riesce solo se stato e pagamento sono ancora quelli appena letti: se due persone agiscono
+  // insieme (es. il medico conferma mentre l'hub rifiuta, o l'hub registra l'incasso mentre il paziente paga online)
+  // la seconda azione viene respinta invece di sovrascrivere la prima
+  const condizionato = (q: R) => (p.pagata_il ? q.eq("stato", p.stato) : q.eq("stato", p.stato).is("pagata_il", null));
   const aggiorna = async (campi: Record<string, unknown>) => {
-    const { data, error } = await db.from("prenotazioni").update({ ...campi, aggiornata_il: ora }).eq("id", id).select("*").single();
+    const { data, error } = await condizionato(db.from("prenotazioni").update({ ...campi, aggiornata_il: ora }).eq("id", id))
+      .select("*").maybeSingle();
     if (error) { console.error(error); throw new HttpError(500, "Aggiornamento non riuscito"); }
+    if (!data) throw new HttpError(409, MODIFICATA_NEL_FRATTEMPO);
     await registra(io.id, azione, id, campi);
     return { ...p, ...data };
   };
@@ -1143,8 +1271,10 @@ async function aggiornaPrenotazione(req: Request) {
       const campi: Record<string, unknown> = { visita_il: slot.inizio.toISOString(), visita_fine: slot.fine.toISOString(), spostata_dalla_struttura: true };
       if (p.stato === "richiesta" && p.scadenza) campi.scadenza = minimo(new Date(p.scadenza), new Date(slot.inizio.getTime() - ORA)).toISOString();
       if (p.stato === "da_pagare" && p.scadenza) campi.scadenza = minimo(new Date(p.scadenza), slot.inizio).toISOString();
-      const { data, error } = await db.from("prenotazioni").update({ ...campi, aggiornata_il: ora }).eq("id", id).select("*").single();
+      const { data, error } = await db.from("prenotazioni").update({ ...campi, aggiornata_il: ora })
+        .eq("id", id).eq("stato", p.stato).select("*").maybeSingle();
       if (error) erroreInserimento(error);
+      if (!data) throw new HttpError(409, MODIFICATA_NEL_FRATTEMPO);
       await registra(io.id, "sposta", id, { da: p.visita_il, a: campi.visita_il });
       try {
         await avvisaSpostamento({ ...p, ...data }, p.visita_il, { medico: !eMedico, hub: !eHub && !!p.hub });
@@ -1363,16 +1493,27 @@ function siglaProvincia(v: unknown): string {
   return p;
 }
 
-async function linkAccesso(tipo: "invite" | "recovery", email: string) {
+// Link per scegliere la password: porta direttamente alla pagina del sito con un codice monouso
+// (token_hash), che viene verificato solo quando la persona salva la password. Così i programmi che
+// aprono in anticipo i link nelle email (antivirus, anteprime) non possono consumarlo, e nessun
+// token di accesso compare mai nell'indirizzo della pagina.
+function linkPassword(hashedToken: string, tipo: "invite" | "recovery"): string {
+  return `${SITE}/imposta-password.html?token_hash=${encodeURIComponent(hashedToken)}&type=${tipo}`;
+}
+
+async function linkAccesso(tipo: "invite" | "recovery", email: string, dati?: Record<string, unknown>) {
   const { data, error } = await db.auth.admin.generateLink({
-    type: tipo, email, options: { redirectTo: `${SITE}/imposta-password.html` },
+    type: tipo, email, options: { redirectTo: `${SITE}/imposta-password.html`, ...(dati ? { data: dati } : {}) },
   });
-  if (error || !data?.properties?.action_link) {
+  if (error || !data?.properties?.hashed_token) {
     console.error(error);
+    if (tipo === "invite" && error && /already|registered|exists/i.test(error.message)) {
+      throw new HttpError(409, "Impossibile creare l'utenza: l'email è già registrata");
+    }
     throw new HttpError(tipo === "invite" ? 409 : 500,
       tipo === "invite" ? "Impossibile creare l'utenza (l'email è già registrata?)" : "Impossibile generare il link");
   }
-  return { link: data.properties.action_link, userId: data.user?.id };
+  return { link: linkPassword(data.properties.hashed_token, tipo), userId: data.user?.id };
 }
 
 
@@ -1554,6 +1695,11 @@ async function recuperoPassword(req: Request) {
   const email = String(body.email ?? "").trim().toLowerCase();
   const rispostaNeutra = json(req, { ok: true });   // non rivela se l'email esiste
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return rispostaNeutra;
+  // limiti anti-abuso: 10 richieste all'ora per connessione, 300 all'ora in totale (oltre alle 3 per account)
+  await limitePerIp(req, "recupero-password", 10, 3600, "Troppe richieste da questa connessione, riprova tra un'ora");
+  if (!(await entroLimite("recupero-password:totale", 300, 3600))) {
+    throw new HttpError(429, "Troppe richieste in questo momento, riprova tra qualche minuto");
+  }
   let { data: prof } = await db.from("profili").select("id, nome, attivo").eq("email", email).maybeSingle();
   if (!prof) {
     const { data: paz } = await db.from("pazienti").select("id, nome").eq("email", email).maybeSingle();
@@ -1600,15 +1746,19 @@ async function registrati(req: Request) {
   const email = dati.email;
   const rispostaNeutra = json(req, { ok: true });   // non rivela se l'email è già registrata
 
-  // limiti anti-abuso: 3 richieste all'ora per email, 60 all'ora in totale
+  // limiti anti-abuso: 5 registrazioni all'ora per connessione, 3 per email, 300 all'ora in totale
+  await limitePerIp(req, "registrazione", 5, 3600, "Troppe registrazioni da questa connessione, riprova tra un'ora");
+  // verifica anti-robot (domanda in lettere, monouso)
+  await verificaCaptcha(body.captcha_token, body.captcha_risposta);
   const unOraFa = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  const emailImpronta = await impronta(email);   // nel registro solo l'impronta, mai l'email in chiaro
   const { count: perEmail } = await db.from("registro").select("id", { count: "exact", head: true })
-    .eq("azione", "registrazione").eq("dettagli->>email", email).gte("quando", unOraFa);
+    .eq("azione", "registrazione").eq("dettagli->>email_impronta", emailImpronta).gte("quando", unOraFa);
   if ((perEmail ?? 0) >= 3) throw new HttpError(429, "Troppi tentativi con questa email, riprova tra un'ora");
   const { count: totali } = await db.from("registro").select("id", { count: "exact", head: true })
     .eq("azione", "registrazione").gte("quando", unOraFa);
-  if ((totali ?? 0) >= 60) throw new HttpError(429, "Troppe registrazioni in questo momento, riprova più tardi");
-  await registra(null, "registrazione", null, { email });
+  if ((totali ?? 0) >= 300) throw new HttpError(429, "Troppe registrazioni in questo momento, riprova più tardi");
+  await registra(null, "registrazione", null, { email_impronta: emailImpronta });
 
   // email già usata dal personale o da un paziente con account attivo
   const { data: staff } = await db.from("profili").select("id").eq("email", email).maybeSingle();
@@ -1630,12 +1780,12 @@ async function registrati(req: Request) {
       type: "invite", email,
       options: { redirectTo: `${SITE}/imposta-password.html`, data: { tipo: "paziente" } },
     });
-    if (error || !gen?.properties?.action_link || !gen.user) {
+    if (error || !gen?.properties?.hashed_token || !gen.user) {
       if (error && /already|registered|exists/i.test(error.message)) { await emailGiaRegistrato(email); return rispostaNeutra; }
       console.error("Registrazione non riuscita", error);
       throw new HttpError(500, "Registrazione non riuscita, riprova tra poco");
     }
-    link = gen.properties.action_link;
+    link = linkPassword(gen.properties.hashed_token, "invite");
     userId = gen.user.id;
   }
 
@@ -1689,38 +1839,53 @@ async function promemoria(req: Request) {
 // ---------------------------------------------------------------------
 // "Lavora con noi": captcha e richieste di adesione di medici e hub
 // ---------------------------------------------------------------------
-// Il captcha è una piccola somma scritta in lettere; la risposta non viene salvata da nessuna parte:
-// il server firma (HMAC) scadenza e risposta corretta e al momento dell'invio ricontrolla la firma.
+// Il captcha è una piccola operazione scritta in lettere; la risposta non viene salvata da nessuna parte:
+// il server firma (HMAC, con una chiave segreta) scadenza e risposta corretta e al momento dell'invio
+// ricontrolla la firma. Ogni domanda vale per un solo tentativo: dopo un invio (giusto o sbagliato)
+// serve una domanda nuova, così la risposta non si può indovinare provando più volte.
 const NUMERI = ["zero", "uno", "due", "tre", "quattro", "cinque", "sei", "sette", "otto", "nove", "dieci", "undici", "dodici"];
-async function firmaCaptcha(testoDaFirmare: string): Promise<string> {
-  const chiave = await crypto.subtle.importKey("raw", new TextEncoder().encode("captcha:" + (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "")),
-    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const firma = await crypto.subtle.sign("HMAC", chiave, new TextEncoder().encode(testoDaFirmare));
-  return Array.from(new Uint8Array(firma)).map((b) => b.toString(16).padStart(2, "0")).join("");
-}
+const IN_LETTERE = [...NUMERI, "tredici", "quattordici", "quindici", "sedici", "diciassette", "diciotto", "diciannove", "venti"];
+const firmaCaptcha = (testoDaFirmare: string) => hmacHex(testoDaFirmare, "captcha");
+const casualeFino = (n: number) => crypto.getRandomValues(new Uint32Array(1))[0] % n;
 
 async function captcha(req: Request) {
-  const a = 2 + Math.floor(Math.random() * 9), b = 1 + Math.floor(Math.random() * 9);
+  await limitePerIp(req, "captcha", 30, 600, TROPPE_RICHIESTE);
+  let domanda: string, risultato: number;
+  const tipo = casualeFino(3);
+  if (tipo === 0) {
+    const a = 2 + casualeFino(9), b = 1 + casualeFino(9);
+    domanda = `Quanto fa ${NUMERI[a]} più ${NUMERI[b]}?`; risultato = a + b;
+  } else if (tipo === 1) {
+    const a = 6 + casualeFino(7), b = 1 + casualeFino(5);
+    domanda = `Quanto fa ${NUMERI[a]} meno ${NUMERI[b]}?`; risultato = a - b;
+  } else {
+    const a = 2 + casualeFino(9);
+    domanda = `Qual è il doppio di ${NUMERI[a]}?`; risultato = a * 2;
+  }
   const scadenza = Date.now() + 15 * 60 * 1000;
-  const casuale = tokenCasuale().slice(0, 16);
-  const firma = await firmaCaptcha(`${scadenza}.${casuale}.${a + b}`);
-  return json(req, { domanda: `Quanto fa ${NUMERI[a]} più ${NUMERI[b]}?`, token: `${scadenza}.${casuale}.${firma}` });
+  const casuale = tokenCasuale().slice(0, 24);
+  const firma = await firmaCaptcha(`${scadenza}.${casuale}.${risultato}`);
+  return json(req, { domanda, token: `${scadenza}.${casuale}.${firma}` });
 }
 
 async function verificaCaptcha(token: unknown, risposta: unknown) {
   const [scadenza, casuale, firma] = String(token ?? "").split(".");
   const numero = String(risposta ?? "").trim().toLowerCase();
-  const inLettere = [...NUMERI, "tredici", "quattordici", "quindici", "sedici", "diciassette", "diciotto"];
-  const valore = /^\d{1,2}$/.test(numero) ? Number(numero) : inLettere.indexOf(numero);   // -1 se la parola non è un numero
-  if (!scadenza || !casuale || !firma || Number(scadenza) < Date.now()) throw new HttpError(400, "La verifica è scaduta: rispondi alla nuova domanda");
-  if (!Number.isFinite(valore) || valore < 0 || (await firmaCaptcha(`${scadenza}.${casuale}.${valore}`)) !== firma) {
-    throw new HttpError(400, "Risposta alla verifica non corretta, riprova");
+  const valore = /^\d{1,2}$/.test(numero) ? Number(numero) : IN_LETTERE.indexOf(numero);   // -1 se la parola non è un numero
+  if (!scadenza || !casuale || !firma || !/^[a-f0-9]{24}$/.test(casuale) || Number(scadenza) < Date.now()) {
+    throw new HttpError(400, "La verifica è scaduta: rispondi alla nuova domanda");
+  }
+  // un solo tentativo per domanda
+  if (!(await entroLimite(`captcha:${casuale}`, 1, 1800))) throw new HttpError(400, "La verifica è già stata usata: rispondi alla nuova domanda");
+  if (!Number.isFinite(valore) || valore < 0 || !ugualiSicuro(await firmaCaptcha(`${scadenza}.${casuale}.${valore}`), firma)) {
+    throw new HttpError(400, "Risposta alla verifica non corretta: rispondi alla nuova domanda");
   }
 }
 
 async function candidatura(req: Request) {
   const body = await req.json().catch(() => ({}));
   if (body.sito) throw new HttpError(400, "Richiesta non valida");   // campo trappola anti-bot
+  await limitePerIp(req, "candidatura", 5, 3600, "Troppe richieste da questa connessione, riprova tra un'ora");
   await verificaCaptcha(body.captcha_token, body.captcha_risposta);
   const tipo = String(body.tipo ?? "");
   if (!["medico", "struttura", "medico_hub"].includes(tipo)) throw new HttpError(400, "Indica se sei un medico o una struttura");
@@ -1781,12 +1946,46 @@ async function aggiornaProfilo(req: Request) {
   const body = await req.json().catch(() => ({}));
   const { data: attuale } = await db.from("pazienti").select("email").eq("id", id).single();
   const dati = validaPaziente({ ...body, email: attuale!.email });   // l'email non si cambia da qui
+  // l'account è di una persona maggiorenne (come alla registrazione): i minori si prenotano da qui
+  if (!maggiorenne(dati.data_nascita)) {
+    throw new HttpError(400, "L'account deve restare intestato a una persona maggiorenne: per un minore inserisci i suoi dati al momento della prenotazione");
+  }
   const { error } = await db.from("pazienti").update({
     nome: dati.nome, cognome: dati.cognome, codice_fiscale: dati.codice_fiscale,
     data_nascita: dati.data_nascita, telefono: dati.telefono, aggiornato_il: new Date().toISOString(),
   }).eq("id", id);
   if (error) { console.error(error); throw new HttpError(500, "Salvataggio non riuscito"); }
   await registra(id, "aggiorna_profilo", null);
+  return json(req, { ok: true });
+}
+
+// Il paziente cancella il proprio account (art. 17 GDPR). Prima deve chiudere le prenotazioni ancora
+// in corso; quelle passate restano nell'archivio di medico e hub con i dati della visita, che diventano
+// anonimi 24 mesi dopo la visita come previsto dall'informativa.
+async function eliminaAccount(req: Request) {
+  const id = await pazienteObbligatorio(req, "Accedi di nuovo per cancellare l'account");
+  const body = await req.json().catch(() => ({}));
+  if (body.conferma !== "ELIMINA") throw new HttpError(400, "Per confermare scrivi ELIMINA nel campo indicato");
+  if (!(await entroLimite(`elimina-account:${id}`, 5, 3600))) throw new HttpError(429, TROPPE_RICHIESTE);
+  const { count } = await db.from("prenotazioni").select("id", { count: "exact", head: true })
+    .eq("paziente_id", id).in("stato", ["richiesta", "da_pagare", "confermata"]).gte("visita_il", new Date().toISOString());
+  if ((count ?? 0) > 0) {
+    throw new HttpError(409, "Hai ancora prenotazioni in corso: annullale (o attendi la data della visita) prima di cancellare l'account");
+  }
+  const { data: paz } = await db.from("pazienti").select("nome, email").eq("id", id).single();
+  // l'utenza di accesso si cancella insieme ai dati dell'account (pazienti è collegata con ON DELETE CASCADE)
+  const { error } = await db.auth.admin.deleteUser(id);
+  if (error) { console.error(error); throw new HttpError(500, "Cancellazione non riuscita, riprova o scrivi all'assistenza"); }
+  await registra(null, "account_eliminato", null, { paziente: id });
+  if (paz?.email) {
+    try {
+      await inviaEmail(paz.email, "Il tuo account Click Dottore è stato cancellato", layoutEmail("Account cancellato", `
+        <p>Ciao ${esc(paz.nome)},<br>come richiesto abbiamo cancellato il tuo account Click Dottore e i dati del tuo profilo.</p>
+        <p>Le prenotazioni già concluse restano nell'archivio del medico e della struttura che le hanno gestite, solo per gli obblighi
+        di legge, e diventano anonime 24 mesi dopo la visita come indicato nell'informativa privacy.</p>
+        <p style="color:#64748b;font-size:13px">Se non hai chiesto tu la cancellazione, rispondi a questa email.</p>`), EMAIL_FROM_ACCOUNT);
+    } catch (e) { console.error("Email di conferma non inviata", e); }
+  }
   return json(req, { ok: true });
 }
 
@@ -2159,6 +2358,7 @@ Deno.serve(async (req: Request) => {
       case "recupero-password": return await recuperoPassword(req);
       case "registrati": return await registrati(req);
       case "aggiorna-profilo": return await aggiornaProfilo(req);
+      case "elimina-account": return await eliminaAccount(req);
       case "promemoria": return await promemoria(req);
       case "candidatura": return await candidatura(req);
       case "stato-abbonamento": return await statoAbbonamento(req);

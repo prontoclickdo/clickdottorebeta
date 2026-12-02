@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "include": [
+    "/supabase/*",
+    "/.github/*",
+    "/scripts/*",
+    "/functions/*",
+    "/vendor-src/*",
+    "/node_modules/*",
+    "/package.json",
+    "/package-lock.json",
+    "/deno.lock",
+    "/deno.json",
+    "/.gitignore",
+    "/.htmlvalidate.json",
+    "/.nojekyll",
+    "/eslint.config.mjs",
+    "/tailwind.config.js",
+    "/tailwind.input.css",
+    "/_routes.json",
+    "/README.md",
+    "/wrangler.toml"
+  ],
+  "exclude": []
+}

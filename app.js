@@ -6,11 +6,13 @@ export const SUPABASE_URL = 'https://awxrrjwzlqghkmsqgkpw.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_r2K5TaXfKd8Bjj7iQek_Aw_WgIlHDQy';
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' },
+    // i link delle email portano un codice monouso (token_hash) verificato dalla pagina imposta-password.html:
+    // nessun token di accesso viaggia nell'indirizzo della pagina
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: 'pkce' },
 });
 
-// Pagina rimasta nella memoria del browser dopo un aggiornamento del sito: GitHub Pages fa conservare le pagine
-// fino a 10 minuti, e in quel tempo si vedrebbe la versione vecchia. Confronto la copia in memoria con quella
+// Pagina rimasta nella memoria del browser dopo un aggiornamento del sito: le pagine possono restare in memoria
+// per qualche minuto, e in quel tempo si vedrebbe la versione vecchia. Confronto la copia in memoria con quella
 // sul server e, se sono diverse, ricarico una volta (al massimo ogni 2 minuti per pagina).
 (async () => {
     try {

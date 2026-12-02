@@ -17,7 +17,7 @@
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta name="twitter:card" content="summary_large_image">
-    <script src="theme.js?v=2"></script>
+    <script src="theme.js?v=3"></script>
     <link rel="stylesheet" href="theme.css?v=2">
     <link rel="icon" href="favicon.ico?v=3" sizes="any">
     <link rel="icon" type="image/png" sizes="32x32" href="icona-32.png">
@@ -66,6 +66,15 @@
                     </div>
                     <!-- campo trappola per i programmi automatici: le persone non lo vedono -->
                     <input type="text" name="sito" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+                    <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2">
+                        <div class="text-xs font-semibold text-slate-600 uppercase tracking-wider"><i class="fa-solid fa-shield-halved mr-1 text-skybrand-500"></i>Verifica di sicurezza</div>
+                        <div class="flex flex-wrap items-center gap-3">
+                            <span id="captcha-domanda" class="text-sm font-medium text-slate-900">Caricamento...</span>
+                            <input name="captcha_risposta" type="text" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="Risposta" class="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-skybrand-200 focus:border-skybrand-400 !w-32">
+                            <button type="button" id="captcha-nuova" class="text-xs text-skybrand-600 hover:text-skybrand-700 font-medium"><i class="fa-solid fa-rotate mr-1"></i>Nuova domanda</button>
+                        </div>
+                        <p class="text-xs text-slate-500">Scrivi il risultato in cifre (es. 12) o in lettere.</p>
+                    </div>
                     <label class="flex items-start gap-3 text-sm text-slate-700"><input type="checkbox" name="consenso_privacy" class="mt-1 w-4 h-4 shrink-0"> <span>Ho letto l'<a href="privacy.html" target="_blank" class="text-skybrand-600 underline">informativa privacy</a> e accetto i <a href="termini.html" target="_blank" class="text-skybrand-600 underline">termini del servizio</a>.</span></label>
                     <p class="text-xs text-slate-500"><i class="fa-solid fa-shield-halved mr-1 text-skybrand-500"></i>Click Dottore utilizza i soli dati necessari per la prenotazione e la gestione della visita: in alcun modo sono trattenuti o gestiti per altre finalità.</p>
                     <p class="text-xs text-slate-500">Dopo l'invio riceverai un'email: aprila per confermare l'indirizzo e scegliere la password.</p>
@@ -90,54 +99,6 @@
             <div>&copy; 2026 - Click Dottore. Tutti i diritti riservati.</div>
         </div>
     </footer>
-    <script type="module">
-        import { supabase, api, erroriPaziente, messaggio } from './app.js?v=9';
-        const $ = (id) => document.getElementById(id);
-
-        // se si arriva dalla pagina di un medico, dopo l'attivazione dell'account si torna alla prenotazione
-        const torna = new URLSearchParams(location.search).get('torna') || '';
-        if (/^prenota\.html\?[\w=&%-]*$/.test(torna)) {
-            try { localStorage.setItem('cd_torna', torna); } catch (_) { /* memoria del browser non disponibile */ }
-            document.querySelectorAll('a[href="accedi.html"]').forEach((l) => { l.href = `accedi.html?torna=${encodeURIComponent(torna)}`; });
-        }
-
-        const { data: s } = await supabase.auth.getSession();
-        if (s.session) location.replace(/^prenota\.html\?/.test(torna) ? torna : 'area-paziente.html');
-
-        const f = $('form-registrati');
-        // solo maggiorenni: data di nascita fino a 18 anni fa
-        const diciottoAnniFa = new Date(); diciottoAnniFa.setFullYear(diciottoAnniFa.getFullYear() - 18);
-        f.data_nascita.max = diciottoAnniFa.toISOString().slice(0, 10);
-
-        f.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const g = (k) => String(f[k].value ?? '').trim();
-            const dati = {
-                nome: g('nome'), cognome: g('cognome'),
-                codice_fiscale: g('codice_fiscale').toUpperCase().replace(/\s/g, ''),
-                data_nascita: g('data_nascita'), telefono: g('telefono'), email: g('email').toLowerCase(),
-                consenso_privacy: f.consenso_privacy.checked, sito: f.sito.value,
-            };
-            const errori = erroriPaziente(dati);
-            if (dati.data_nascita && dati.data_nascita > f.data_nascita.max) errori.push("L'account può essere creato solo da persone maggiorenni: per un minore prenota dall'account di chi ne ha la responsabilità genitoriale");
-            if (!dati.consenso_privacy) errori.push("Per registrarti devi accettare l'informativa privacy e i termini");
-            $('msg').hidden = false;
-            if (errori.length) return messaggio($('msg'), errori);
-            messaggio($('msg'), '');
-            const btn = $('btn-registrati');
-            btn.disabled = true; btn.textContent = 'Invio in corso...';
-            try {
-                await api('registrati', { dati });
-                $('email-inviata').textContent = dati.email;
-                $('vista-form').hidden = true;
-                $('vista-inviata').hidden = false;
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-            } catch (err) {
-                $('msg').hidden = false;
-                messaggio($('msg'), err.message);
-                btn.disabled = false; btn.textContent = 'Registrati';
-            }
-        });
-    </script>
+    <script type="module" src="/js/registrati.js?v=462aa0b2"></script>
 </body>
 </html>

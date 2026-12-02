@@ -2,7 +2,7 @@
 import {
     supabase, api, esc, euro, dataOra, data, quando, durata, ticketImporto, ticketDi, badgeStato,
     htmlCampiPaziente, leggiPaziente, erroriPaziente, messaggio, classeCampo, slotLiberi, selettoreSlot, seguiCambioUtente,
-} from './app.js?v=9';
+} from './app.js?v=10';
 
 const $ = (id) => document.getElementById(id);
 const RUOLI = { admin: 'Amministratore', operatore: 'Hub', medico: 'Medico', medico_hub: 'Medico e hub' };
@@ -227,12 +227,26 @@ async function caricaPrenotazioni() {
         disegnaAvvisoRichieste();
     }
 }
+// email e telefono dei medici non sono leggibili dal browser: l'amministratore li vede tutti,
+// il medico solo i propri, tramite la funzione del database contatti_medici
+const COLONNE_MEDICI = 'id, nome, cognome, specializzazione, citta, indirizzo, provincia, attivo, creato_il, lat, lng, genere, titolo, dicitura_specializzazione';
+async function contattiMedici() {
+    const { data, error } = await supabase.rpc('contatti_medici');
+    if (!error) return data || [];
+    // database non ancora aggiornato: lettura diretta come prima
+    const { data: vecchi } = await supabase.from('medici').select('id, email, telefono');
+    return vecchi || [];
+}
 async function caricaMedici() {
-    const [{ data: m }, { data: p }] = await Promise.all([
-        supabase.from('medici').select('*').order('cognome'),
+    const servonoContatti = st.io.ruolo === 'admin' || !!st.io.medico_id;
+    const [{ data: m }, { data: p }, contatti] = await Promise.all([
+        supabase.from('medici').select(COLONNE_MEDICI).order('cognome'),
         supabase.from('prestazioni').select('*').order('nome'),
+        servonoContatti ? contattiMedici() : Promise.resolve([]),
     ]);
-    st.medici = m || []; st.prestazioni = p || [];
+    const perId = new Map(contatti.map((c) => [c.id, c]));
+    st.medici = (m || []).map((x) => ({ ...x, email: perId.get(x.id)?.email ?? null, telefono: perId.get(x.id)?.telefono ?? null }));
+    st.prestazioni = p || [];
     if (!st.medicoGestito && st.io.ruolo === 'admin' && st.medici.length) st.medicoGestito = st.medici[0].id;
 }
 async function caricaHub() {
@@ -381,7 +395,7 @@ function apriPannello(id) {
                     <div class="text-sm font-semibold text-slate-800">Ticket di prenotazione (${euro(p.quota_cents)})</div>
                     <p class="text-xs text-slate-500">Se il paziente paga in presenza (contanti o POS) o con bonifico istantaneo, registra qui l'incasso${p.canale === 'online' ? ': la visita diventa confermata e il medico e il paziente ricevono la conferma via email' : ''}.</p>
                     <div class="flex gap-2">
-                        <select data-metodo onchange="this.classList.toggle('!text-slate-400', !this.value)" class="${classeCampo} !text-slate-400"><option value="" class="text-slate-400">Pagato con...</option><option value="contanti" class="text-slate-900">Contanti</option><option value="pos" class="text-slate-900">POS / carta</option><option value="bonifico" class="text-slate-900">Bonifico istantaneo</option></select>
+                        <select data-metodo data-segnaposto class="${classeCampo} !text-slate-400"><option value="" class="text-slate-400">Pagato con...</option><option value="contanti" class="text-slate-900">Contanti</option><option value="pos" class="text-slate-900">POS / carta</option><option value="bonifico" class="text-slate-900">Bonifico istantaneo</option></select>
                         <button type="button" data-azione="registra_incasso" class="${btnPrimario} shrink-0">Registra il pagamento</button>
                     </div>
                     ${p.canale === 'online' ? '<p class="text-xs text-slate-500">In alternativa il paziente può pagare con carta dalla sua area personale.</p>'
@@ -411,7 +425,7 @@ function apriPannello(id) {
                 </div>` : ''}
             ${p.quota_trattenuta ? `<p class="text-sm text-slate-600 rounded-xl bg-slate-50 border border-slate-200 p-3">Annullata dal paziente a meno di 48 ore dalla visita: la quota non è rimborsabile.</p>` : ''}
             ${comeHub && p.canale === 'hub' && p.stato === 'annullata' && p.incassata_da === 'hub' && !p.stripe_payment_intent && !p.quota_trattenuta ? `<button type="button" data-azione="segna_rimborsata" class="${btnSecondario} w-full">Segna la quota come rimborsata al paziente</button>` : ''}
-            <button type="button" onclick="window.print()" class="${btnSecondario} w-full"><i class="fa-solid fa-print mr-1"></i> Stampa</button>
+            <button type="button" data-stampa class="${btnSecondario} w-full"><i class="fa-solid fa-print mr-1"></i> Stampa</button>
         </div>`;
     $('pannello').hidden = false;
     document.body.style.overflow = 'hidden';
@@ -617,7 +631,7 @@ function disegnaEsitoNuova() {
             </dl>
             <div class="no-print flex flex-col sm:flex-row gap-3">
                 <button type="button" data-apri-dopo="${e.id}" class="${btnSecondario}">Apri la prenotazione${confermata ? ' (incasso o bollettino)' : ''}</button>
-                <button type="button" onclick="window.print()" class="${btnSecondario}"><i class="fa-solid fa-print mr-1"></i> Stampa per il paziente</button>
+                <button type="button" data-stampa class="${btnSecondario}"><i class="fa-solid fa-print mr-1"></i> Stampa per il paziente</button>
                 <button type="button" data-nuova-ancora class="${btnPrimario}">Nuova prenotazione</button>
             </div>
         </div>`;
@@ -1495,6 +1509,8 @@ document.addEventListener('input', (e) => {
     }
 });
 document.addEventListener('change', (e) => {
+    // menu con testo segnaposto grigio finché non si sceglie una voce
+    if (e.target.hasAttribute('data-segnaposto')) e.target.classList.toggle('!text-slate-400', !e.target.value);
     // genere "Altro": compaiono titolo e dicitura scelti dal professionista
     if (e.target.hasAttribute('data-genere')) {
         const altro = e.target.closest('form')?.querySelector('[data-genere-altro]');
