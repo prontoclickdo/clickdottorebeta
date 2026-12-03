@@ -16,11 +16,28 @@ const f = $('form-registrati');
 
 // verifica di sicurezza: ogni domanda vale per un solo invio
 let tokenCaptcha = '';
+// dopo 3 risposte sbagliate la verifica si sospende per 2 ore: il modulo resta bloccato fino allo sblocco
+let timerSblocco = null;
+function bloccaVerifica(bloccata) {
+    f.captcha_risposta.disabled = bloccata;
+    $('captcha-nuova').disabled = bloccata;
+    $('btn-registrati').disabled = bloccata;
+}
 async function nuovaDomanda() {
     $('captcha-domanda').textContent = 'Caricamento...';
     f.captcha_risposta.value = '';
+    tokenCaptcha = '';
     try {
         const c = await api('captcha', { metodo: 'GET' });
+        if (c.bloccato) {
+            bloccaVerifica(true);
+            $('captcha-domanda').textContent = c.messaggio;
+            clearTimeout(timerSblocco);
+            const attesa = new Date(c.fino).getTime() - Date.now() + 2000;
+            timerSblocco = setTimeout(nuovaDomanda, Math.min(Math.max(attesa, 5000), 2 * 60 * 60 * 1000 + 5000));
+            return;
+        }
+        bloccaVerifica(false);
         tokenCaptcha = c.token;
         $('captcha-domanda').textContent = c.domanda;
     } catch (_) {

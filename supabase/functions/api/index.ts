@@ -17,7 +17,7 @@
 //   POST /api/registrati              registrazione del paziente (email di conferma)
 //   POST /api/aggiorna-profilo        il paziente aggiorna i propri dati
 //   POST /api/elimina-account         il paziente cancella il proprio account
-//   GET  /api/captcha                 domanda di verifica (monouso) per registrazione e Lavora con noi
+//   GET  /api/captcha                 domanda di verifica (monouso, max 3 errori poi 2 ore di attesa) per registrazione e Lavora con noi
 //   POST /api/candidatura             richiesta di adesione di un medico o di un hub
 //   POST /api/promemoria              promemoria al paziente il giorno prima della visita (chiamato ogni ora da pg_cron;
 //                                     richiede l'intestazione x-cron-secret, vedi supabase/storico/segreto-cron.sql)
@@ -1749,7 +1749,7 @@ async function registrati(req: Request) {
   // limiti anti-abuso: 5 registrazioni all'ora per connessione, 3 per email, 300 all'ora in totale
   await limitePerIp(req, "registrazione", 5, 3600, "Troppe registrazioni da questa connessione, riprova tra un'ora");
   // verifica anti-robot (domanda in lettere, monouso)
-  await verificaCaptcha(body.captcha_token, body.captcha_risposta);
+  await verificaCaptcha(req, body.captcha_token, body.captcha_risposta);
   const unOraFa = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   const emailImpronta = await impronta(email);   // nel registro solo l'impronta, mai l'email in chiaro
   const { count: perEmail } = await db.from("registro").select("id", { count: "exact", head: true })
@@ -1842,14 +1842,40 @@ async function promemoria(req: Request) {
 // Il captcha è una piccola operazione scritta in lettere; la risposta non viene salvata da nessuna parte:
 // il server firma (HMAC, con una chiave segreta) scadenza e risposta corretta e al momento dell'invio
 // ricontrolla la firma. Ogni domanda vale per un solo tentativo: dopo un invio (giusto o sbagliato)
-// serve una domanda nuova, così la risposta non si può indovinare provando più volte.
+// serve una domanda nuova, così la risposta non si può indovinare provando più volte. In più ogni connessione
+// ha al massimo 3 risposte sbagliate: alla terza la verifica si sospende per 2 ore (tabella captcha_tentativi).
 const NUMERI = ["zero", "uno", "due", "tre", "quattro", "cinque", "sei", "sette", "otto", "nove", "dieci", "undici", "dodici"];
 const IN_LETTERE = [...NUMERI, "tredici", "quattordici", "quindici", "sedici", "diciassette", "diciotto", "diciannove", "venti"];
 const firmaCaptcha = (testoDaFirmare: string) => hmacHex(testoDaFirmare, "captcha");
 const casualeFino = (n: number) => crypto.getRandomValues(new Uint32Array(1))[0] % n;
 
+// Tentativi: al massimo 3 risposte sbagliate per connessione, poi la verifica si sospende per 2 ore
+const CAPTCHA_MAX_ERRORI = 3;
+const CAPTCHA_BLOCCO_SECONDI = 2 * 60 * 60;
+
+const oraItaliana = (quando: string) =>
+  new Date(quando).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
+const messaggioBloccoCaptcha = (fino: string) =>
+  `Hai sbagliato la verifica di sicurezza ${CAPTCHA_MAX_ERRORI} volte: potrai riprovare dalle ore ${oraItaliana(fino)}`;
+
+// impronta della connessione per il conteggio dei tentativi (null se l'IP non è noto)
+async function chiaveTentativiCaptcha(req: Request): Promise<string | null> {
+  const ip = ipCliente(req);
+  return ip ? `captcha:ip:${await impronta(ip)}` : null;
+}
+
+// fino a quando la connessione è sospesa (null se non lo è o se il database non ha ancora la migrazione)
+async function captchaBloccatoFino(chiave: string | null): Promise<string | null> {
+  if (!chiave) return null;
+  const { data, error } = await db.rpc("captcha_bloccato", { p_chiave: chiave });
+  if (error) { console.warn("Limite tentativi captcha non disponibile", error.message); return null; }
+  return data ? String(data) : null;
+}
+
 async function captcha(req: Request) {
   await limitePerIp(req, "captcha", 30, 600, TROPPE_RICHIESTE);
+  const fino = await captchaBloccatoFino(await chiaveTentativiCaptcha(req));
+  if (fino) return json(req, { bloccato: true, fino, messaggio: messaggioBloccoCaptcha(fino) });
   let domanda: string, risultato: number;
   const tipo = casualeFino(3);
   if (tipo === 0) {
@@ -1868,7 +1894,10 @@ async function captcha(req: Request) {
   return json(req, { domanda, token: `${scadenza}.${casuale}.${firma}` });
 }
 
-async function verificaCaptcha(token: unknown, risposta: unknown) {
+async function verificaCaptcha(req: Request, token: unknown, risposta: unknown) {
+  const chiaveTentativi = await chiaveTentativiCaptcha(req);
+  const bloccatoFino = await captchaBloccatoFino(chiaveTentativi);
+  if (bloccatoFino) throw new HttpError(429, messaggioBloccoCaptcha(bloccatoFino));
   const [scadenza, casuale, firma] = String(token ?? "").split(".");
   const numero = String(risposta ?? "").trim().toLowerCase();
   const valore = /^\d{1,2}$/.test(numero) ? Number(numero) : IN_LETTERE.indexOf(numero);   // -1 se la parola non è un numero
@@ -1878,7 +1907,21 @@ async function verificaCaptcha(token: unknown, risposta: unknown) {
   // un solo tentativo per domanda
   if (!(await entroLimite(`captcha:${casuale}`, 1, 1800))) throw new HttpError(400, "La verifica è già stata usata: rispondi alla nuova domanda");
   if (!Number.isFinite(valore) || valore < 0 || !ugualiSicuro(await firmaCaptcha(`${scadenza}.${casuale}.${valore}`), firma)) {
+    if (chiaveTentativi) {
+      const { data, error } = await db.rpc("captcha_errore",
+        { p_chiave: chiaveTentativi, p_max: CAPTCHA_MAX_ERRORI, p_secondi: CAPTCHA_BLOCCO_SECONDI });
+      if (error) console.warn("Limite tentativi captcha non disponibile", error.message);
+      else if (data?.bloccato_fino) throw new HttpError(429, messaggioBloccoCaptcha(String(data.bloccato_fino)));
+      else if (typeof data?.rimasti === "number") {
+        const r = data.rimasti;
+        throw new HttpError(400, `Risposta alla verifica non corretta: ${r === 1 ? "ti resta 1 tentativo" : `ti restano ${r} tentativi`}, rispondi alla nuova domanda`);
+      }
+    }
     throw new HttpError(400, "Risposta alla verifica non corretta: rispondi alla nuova domanda");
+  }
+  if (chiaveTentativi) {
+    const { error } = await db.rpc("captcha_superato", { p_chiave: chiaveTentativi });
+    if (error) console.warn("Limite tentativi captcha non disponibile", error.message);
   }
 }
 
@@ -1886,7 +1929,7 @@ async function candidatura(req: Request) {
   const body = await req.json().catch(() => ({}));
   if (body.sito) throw new HttpError(400, "Richiesta non valida");   // campo trappola anti-bot
   await limitePerIp(req, "candidatura", 5, 3600, "Troppe richieste da questa connessione, riprova tra un'ora");
-  await verificaCaptcha(body.captcha_token, body.captcha_risposta);
+  await verificaCaptcha(req, body.captcha_token, body.captcha_risposta);
   const tipo = String(body.tipo ?? "");
   if (!["medico", "struttura", "medico_hub"].includes(tipo)) throw new HttpError(400, "Indica se sei un medico o una struttura");
   if (body.consenso_privacy !== true) throw new HttpError(400, "Serve l'accettazione dell'informativa privacy");
