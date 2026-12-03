@@ -66,11 +66,18 @@ Il controllo ogni 5 minuti (`verifica-pagamenti`) resta come rete di sicurezza.
 
 ### Ambiente di prova
 
-Per provare le modifiche senza toccare i dati reali serve un secondo progetto Supabase (il piano gratuito ne consente due):
+Progetto Supabase **clickdottore-prova** (`qlnviuxmqikbnbnwhyzq`, regione West EU), con dati e pagamenti di test.
 
-1. creare il progetto (regione UE) e ricostruire il database come descritto sopra;
-2. impostare gli stessi segreti con le chiavi **di test** di Stripe;
-3. pubblicare la funzione sul progetto di prova:
-   `supabase functions deploy api --project-ref <ref-prova> --no-verify-jwt`;
-4. in `app.js` le anteprime del ramo `prova` possono usare il progetto di prova (indirizzo e chiave pubblica da aggiungere),
-   e il suo indirizzo va aggiunto a `connect-src` in `_headers`.
+- **Sito**: il ramo `prova` del repository viene pubblicato da Cloudflare Pages su
+  `https://prova.clickdottorebeta.pages.dev`; su quell'indirizzo `app.js` e `suggerimenti-medici.js`
+  usano automaticamente il progetto di prova.
+- **Funzione `api`**: a ogni invio sul ramo `prova` GitHub Actions la pubblica sul progetto di prova
+  (ambiente GitHub "prova", senza approvazione).
+- **Segreti** (Edge Functions > Secrets del progetto di prova): gli stessi della produzione ma con le chiavi
+  **di test** di Stripe (sandbox), i segreti dei webhook di test che puntano a
+  `https://qlnviuxmqikbnbnwhyzq.supabase.co/functions/v1/api/stripe-webhook` e
+  `SITE_URL = https://prova.clickdottorebeta.pages.dev`.
+- **Database**: ogni nuova migrazione si esegue prima qui e poi in produzione.
+
+Per provare una modifica: portarla sul ramo `prova` (`git push origin main:prova` oppure un merge),
+controllarla su `prova.clickdottorebeta.pages.dev` e solo dopo pubblicarla su `main`.

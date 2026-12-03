@@ -1,5 +1,5 @@
 // Click Dottore - script della pagina prenotazione-confermata.html
-import { api, esc, euro, quando } from '../app.js?v=10';
+import { api, esc, euro, quando } from '../app.js?v=11';
 const $ = (id) => document.getElementById(id);
 const sessionId = new URLSearchParams(location.search).get('session_id') || '';
 

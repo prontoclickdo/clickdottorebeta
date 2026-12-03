@@ -1,5 +1,5 @@
 // Click Dottore - script della pagina accedi.html
-import { supabase, api, messaggio, sessioneValida } from '../app.js?v=10';
+import { supabase, api, messaggio, sessioneValida } from '../app.js?v=11';
 const $ = (id) => document.getElementById(id);
 
 // dopo l'accesso torna alla prenotazione, se si arriva da lì

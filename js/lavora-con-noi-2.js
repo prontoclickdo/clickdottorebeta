@@ -1,5 +1,5 @@
 // Click Dottore - script della pagina lavora-con-noi.html (parte 2 di 2)
-import { api, messaggio } from '../app.js?v=10';
+import { api, messaggio } from '../app.js?v=11';
 const $ = (id) => document.getElementById(id);
 const f = $('modulo');
 let tokenCaptcha = '';

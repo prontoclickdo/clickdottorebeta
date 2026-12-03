@@ -1,8 +1,10 @@
 // Suggerimenti dei medici nella casella "Specializzazione o medico":
 // si cercano per nome, cognome e titolo (Dott., Dott.ssa o quello scelto dal medico) già dalla prima lettera.
 (function () {
-    const URL_MEDICI = 'https://awxrrjwzlqghkmsqgkpw.supabase.co/rest/v1/medici_pubblici?select=id,nome,cognome,genere,titolo,specializzazione,citta,prenotabile&order=cognome';
-    const CHIAVE = 'sb_publishable_r2K5TaXfKd8Bjj7iQek_Aw_WgIlHDQy';
+    // il ramo "prova" usa il progetto Supabase di prova
+    const PROVA = location.hostname === 'prova.clickdottorebeta.pages.dev';
+    const URL_MEDICI = 'https://' + (PROVA ? 'qlnviuxmqikbnbnwhyzq' : 'awxrrjwzlqghkmsqgkpw') + '.supabase.co/rest/v1/medici_pubblici?select=id,nome,cognome,genere,titolo,specializzazione,citta,prenotabile&order=cognome';
+    const CHIAVE = PROVA ? 'sb_publishable_2k-3nMPFjF6jP-evTQA5fg_YdP6ro0L' : 'sb_publishable_r2K5TaXfKd8Bjj7iQek_Aw_WgIlHDQy';
     const norm = (v) => String(v || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
         .replace(/['’`´.-]+/g, ' ').replace(/\s+/g, ' ').trim();
 

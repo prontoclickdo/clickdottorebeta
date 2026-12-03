@@ -1,5 +1,5 @@
 // Click Dottore - script della pagina paga.html
-import { api, esc, quando, messaggio } from '../app.js?v=10';
+import { api, esc, quando, messaggio } from '../app.js?v=11';
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const token = params.get('t') || '';

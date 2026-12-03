@@ -1,5 +1,5 @@
 // Click Dottore - script della pagina registrati.html
-import { supabase, api, erroriPaziente, messaggio } from '../app.js?v=10';
+import { supabase, api, erroriPaziente, messaggio } from '../app.js?v=11';
 const $ = (id) => document.getElementById(id);
 
 // se si arriva dalla pagina di un medico, dopo l'attivazione dell'account si torna alla prenotazione

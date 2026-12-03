@@ -1,5 +1,5 @@
 // Click Dottore - script della pagina imposta-password.html
-import { supabase, messaggio } from '../app.js?v=10';
+import { supabase, messaggio } from '../app.js?v=11';
 const $ = (id) => document.getElementById(id);
 const mostra = (id) => ['attesa', 'vista-form', 'vista-errore'].forEach((v) => { $(v).hidden = v !== id; });
 

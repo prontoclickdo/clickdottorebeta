@@ -1,9 +1,10 @@
-# A ogni modifica: controlla il codice e, se tutto è corretto, pubblica la funzione "api" su Supabase.
+# A ogni modifica: controlla il codice e, se tutto è corretto, pubblica la funzione "api" su Supabase
+# (ramo main -> progetto di produzione, con approvazione; ramo prova -> progetto di prova, senza approvazione).
 name: Verifica e pubblicazione
 
 on:
   push:
-    branches: [main]
+    branches: [main, prova]
   pull_request:
   workflow_dispatch:
 
@@ -98,3 +99,20 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: supabase functions deploy api --remote=awxrrjwzlqghkmsqgkpw --no-verify-jwt --use-api --yes
+
+  pubblica-prova:
+    name: Pubblicazione funzione api (prova)
+    needs: verifica
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/prova'
+    runs-on: ubuntu-latest
+    # ambiente GitHub "prova": nessuna approvazione, il progetto Supabase di prova non ha dati reali
+    environment: prova
+    steps:
+      - uses: actions/checkout@v5
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.4.0
+      - name: Pubblicazione sul progetto di prova
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: supabase functions deploy api --remote=qlnviuxmqikbnbnwhyzq --no-verify-jwt --use-api --yes

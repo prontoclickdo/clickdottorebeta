@@ -1,5 +1,5 @@
 // Click Dottore - script della pagina area-paziente.html
-import { supabase, api, esc, dataOra, quando, erroriPaziente, messaggio, seguiCambioUtente, sessioneValida } from '../app.js?v=10';
+import { supabase, api, esc, dataOra, quando, erroriPaziente, messaggio, seguiCambioUtente, sessioneValida } from '../app.js?v=11';
 seguiCambioUtente();
 const $ = (id) => document.getElementById(id);
 

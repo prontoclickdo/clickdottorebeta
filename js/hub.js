@@ -1,5 +1,5 @@
 // Click Dottore - script della pagina hub.html
-import { supabase, esc } from '../app.js?v=10';
+import { supabase, esc } from '../app.js?v=11';
 const $ = (id) => document.getElementById(id);
 
 // ---------------- Mappa ----------------

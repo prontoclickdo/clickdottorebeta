@@ -1,9 +1,11 @@
 // Click Dottore - funzioni comuni alle pagine di prenotazione e all'area riservata
 import { createClient } from './vendor/supabase/supabase.js?v=2.119.2';
 
-export const SUPABASE_URL = 'https://awxrrjwzlqghkmsqgkpw.supabase.co';
+// Il ramo "prova" (prova.clickdottorebeta.pages.dev) usa il progetto Supabase di prova, con dati e pagamenti di test
+export const AMBIENTE_PROVA = location.hostname === 'prova.clickdottorebeta.pages.dev';
+export const SUPABASE_URL = AMBIENTE_PROVA ? 'https://qlnviuxmqikbnbnwhyzq.supabase.co' : 'https://awxrrjwzlqghkmsqgkpw.supabase.co';
 // Chiave pubblica (publishable): pensata per stare nel browser, i dati sono protetti dalle regole del database
-export const SUPABASE_KEY = 'sb_publishable_r2K5TaXfKd8Bjj7iQek_Aw_WgIlHDQy';
+export const SUPABASE_KEY = AMBIENTE_PROVA ? 'sb_publishable_2k-3nMPFjF6jP-evTQA5fg_YdP6ro0L' : 'sb_publishable_r2K5TaXfKd8Bjj7iQek_Aw_WgIlHDQy';
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
     // i link delle email portano un codice monouso (token_hash) verificato dalla pagina imposta-password.html:

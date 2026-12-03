@@ -1,6 +1,6 @@
 // Click Dottore - script della pagina cerca.html
-import { supabase, esc } from '../app.js?v=10';
-import '../ricerca.js?v=17';
+import { supabase, esc } from '../app.js?v=11';
+import '../ricerca.js?v=18';
 const $ = (id) => document.getElementById(id);
 
 // ---------------- ricerca indicata nell'indirizzo: sopravvive a ricarica, "indietro" e condivisione ----------------

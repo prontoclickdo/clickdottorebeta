@@ -1,5 +1,5 @@
 // Click Dottore - script della pagina prenota.html
-import { supabase, api, esc, euro, data, quando, durata, ticketImporto, htmlCampiPaziente, leggiPaziente, erroriPaziente, messaggio, slotLiberi, selettoreSlot, seguiCambioUtente, sessioneValida } from '../app.js?v=10';
+import { supabase, api, esc, euro, data, quando, durata, ticketImporto, htmlCampiPaziente, leggiPaziente, erroriPaziente, messaggio, slotLiberi, selettoreSlot, seguiCambioUtente, sessioneValida } from '../app.js?v=11';
 seguiCambioUtente();
 
 const params = new URLSearchParams(location.search);
