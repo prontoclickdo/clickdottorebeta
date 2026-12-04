@@ -2380,7 +2380,6 @@ async function collegaStripe(req: Request) {
     use_case: {
       type: "account_onboarding",
       account_onboarding: {
-        configurations: ["merchant"],
         refresh_url: `${SITE}/area.html?stripe=riprova`, return_url: `${SITE}/area.html?stripe=fatto`,
       },
     },
