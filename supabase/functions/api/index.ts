@@ -2326,6 +2326,26 @@ async function metodiPagamentoHub(req: Request) {
   return json(req, { ok: true, metodi, attivi: metodiHub({ ...hub, metodi_pagamento: metodi }) });
 }
 
+// API v2 di Stripe (JSON). Serve per creare i conti collegati degli hub: per le nuove integrazioni Connect
+// Stripe non consente più POST /v1/accounts. I conti creati così funzionano con tutte le altre chiamate v1
+// (Checkout sul conto dell'hub, rimborsi, GET /v1/accounts) e inviano ancora gli eventi v1 account.updated.
+const STRIPE_VERSIONE_V2 = "2026-11-18.endive";
+async function stripeV2(percorso: string, corpo: Record<string, unknown>) {
+  const key = Deno.env.get("STRIPE_SECRET_KEY");
+  if (!key) throw new HttpError(503, "Pagamenti non ancora configurati");
+  const r = await fetch(`https://api.stripe.com/v2/${percorso}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Stripe-Version": STRIPE_VERSIONE_V2 },
+    body: JSON.stringify(corpo),
+  });
+  const dati = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    console.error("Errore Stripe (v2)", dati?.error);
+    throw new HttpError(502, dati?.error?.message ? `Stripe: ${dati.error.message}` : "Errore del servizio di pagamento");
+  }
+  return dati;
+}
+
 async function stripeConDettaglio(...a: Parameters<typeof stripe>) {
   try { return await stripe(...a); } catch (e) {
     const d = (e as HttpError & { dettaglio?: string }).dettaglio;
@@ -2339,24 +2359,31 @@ async function collegaStripe(req: Request) {
   const hub = await hubDellUtente(io, body);
   let conto: string | null = hub.stripe_account_id;
   if (!conto) {
-    // conto Stripe completo intestato all'hub: è l'hub a incassare, gestire rimborsi e pagare le commissioni
-    const acc = await stripeConDettaglio("POST", "accounts", {
-      country: "IT",
-      email: hub.email || io.email,
-      business_profile: { name: hub.nome, product_description: "Ticket di prenotazione di visite mediche tramite Click Dottore" },
-      controller: {
-        stripe_dashboard: { type: "full" }, fees: { payer: "account" },
-        losses: { payments: "stripe" }, requirement_collection: "stripe",
-      },
+    // conto Stripe completo intestato all'hub (dashboard Stripe completa): è l'hub a incassare come esercente
+    // (configurazione "merchant", pagamenti con carta), a gestire i rimborsi e a pagare le commissioni a Stripe;
+    // Stripe raccoglie i dati dell'hub e copre le eventuali perdite
+    const acc = await stripeV2("core/accounts", {
+      display_name: hub.nome,
+      contact_email: hub.email || io.email,
+      identity: { country: "IT" },
+      dashboard: "full",
+      configuration: { merchant: { capabilities: { card_payments: { requested: true } } } },
+      defaults: { responsibilities: { fees_collector: "stripe", losses_collector: "stripe" } },
       metadata: { hub_id: hub.id, hub_codice: hub.codice },
     });
     conto = acc.id as string;
     await db.from("hub").update({ stripe_account_id: conto, stripe_pronto: false }).eq("id", hub.id);
     await registra(io.id, "collega_stripe", null, { hub_id: hub.id, conto });
   }
-  const link = await stripeConDettaglio("POST", "account_links", {
-    account: conto, type: "account_onboarding",
-    refresh_url: `${SITE}/area.html?stripe=riprova`, return_url: `${SITE}/area.html?stripe=fatto`,
+  const link = await stripeV2("core/account_links", {
+    account: conto,
+    use_case: {
+      type: "account_onboarding",
+      account_onboarding: {
+        configurations: ["merchant"],
+        refresh_url: `${SITE}/area.html?stripe=riprova`, return_url: `${SITE}/area.html?stripe=fatto`,
+      },
+    },
   });
   return json(req, { url: link.url });
 }
