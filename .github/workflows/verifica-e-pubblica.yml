@@ -105,14 +105,20 @@ jobs:
     needs: verifica
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/prova'
     runs-on: ubuntu-latest
-    # ambiente GitHub "prova": nessuna approvazione, il progetto Supabase di prova non ha dati reali
+    # ambiente GitHub "prova": nessuna approvazione, il progetto Supabase di prova non ha dati reali.
+    # Il token (segreto SUPABASE_ACCESS_TOKEN dell'ambiente "prova") è "con ambito", limitato al progetto
+    # di prova: lo strumento a riga di comando non ne accetta ancora il formato, quindi si usa
+    # direttamente l'API di gestione di Supabase.
     environment: prova
     steps:
       - uses: actions/checkout@v5
-      - uses: supabase/setup-cli@v1
-        with:
-          version: latest   # i token Supabase "con ambito" richiedono una versione recente
       - name: Pubblicazione sul progetto di prova
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-        run: supabase functions deploy api --remote=qlnviuxmqikbnbnwhyzq --no-verify-jwt --use-api --yes
+        run: |
+          curl --silent --show-error --fail-with-body --max-time 120 \
+            --request POST "https://api.supabase.com/v1/projects/qlnviuxmqikbnbnwhyzq/functions/deploy?slug=api" \
+            --header "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" \
+            --form 'metadata={"entrypoint_path":"index.ts","name":"api","verify_jwt":false};type=application/json' \
+            --form "file=@supabase/functions/api/index.ts;filename=index.ts;type=application/typescript"
+          echo
